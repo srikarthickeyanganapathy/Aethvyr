@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - ABR Controller
+ * Velostream - ABR Controller
  *
  * Throughput + buffer hybrid bitrate selection. Bandwidth samples come from the
  * SegmentDownloader (real network fetches only - cache hits are excluded), the buffer

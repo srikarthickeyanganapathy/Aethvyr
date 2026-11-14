@@ -1,7 +1,7 @@
 /**
- * FastStream Mobile - Package built extensions into store-ready zip files.
+ * Velostream - Package built extensions into store-ready zip files.
  *   npm run build && npm run package
- * Produces dist/faststream-chrome-<version>.zip and dist/faststream-firefox-<version>.zip
+ * Produces dist/velostream-chrome-<version>.zip and dist/velostream-firefox-<version>.zip
  * (the Firefox zip doubles as an .xpi for signing on addons.mozilla.org).
  */
 import fs from 'fs';
@@ -34,7 +34,7 @@ async function main() {
             console.warn(`[Package] dist/${target} not built - run "npm run build:${target}" first. Skipping.`);
             continue;
         }
-        const out = path.join(DIST, `faststream-${target}-${version}.zip`);
+        const out = path.join(DIST, `velostream-${target}-${version}.zip`);
         const bytes = await zipDir(dir, out);
         console.log(`[Package] ${path.relative(ROOT, out)} (${(bytes / 1024).toFixed(0)} KB)`);
         built++;

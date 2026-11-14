@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - Player page bootstrap
+ * Velostream - Player page bootstrap
  *
  * player.html is an extension page that the content script mounts as an <iframe> exactly over
  * the site's own <video> (or over the whole page when no video element exists). Running here
@@ -7,7 +7,7 @@
  *
  * EnginePort exposes the same small interface the player UI already uses (postMessage /
  * onmessage / close) and implements it with:
- *   - a runtime port to the background engine ("faststream-player"), with auto-reconnect when
+ *   - a runtime port to the background engine ("velostream-player"), with auto-reconnect when
  *     the MV3 service worker / Firefox event page restarts,
  *   - direct chrome.storage access for settings, bookmarks and watch history,
  *   - unpacking of binary payloads (base64 on Chromium, ArrayBuffer on Firefox).
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
 
-    const S = globalThis.FastStreamShared;
+    const S = globalThis.VelostreamShared;
     const api = S.api;
     const params = new URLSearchParams(location.search);
     const sessionId = params.get('session');
@@ -46,7 +46,7 @@
             if (this.closed) return;
             let port;
             try {
-                port = api.runtime.connect({ name: 'faststream-player' });
+                port = api.runtime.connect({ name: 'velostream-player' });
             } catch (_) {
                 this.deliver({ type: 'FATAL', error: 'The extension was updated or reloaded. Close the player and try again.' });
                 return;
@@ -70,7 +70,7 @@
                 if (this.reconnects++ < 8) {
                     setTimeout(() => this.connect(true), Math.min(4000, 250 * Math.pow(2, this.reconnects)));
                 } else {
-                    this.deliver({ type: 'FATAL', error: 'Lost connection to the FastStream engine.' });
+                    this.deliver({ type: 'FATAL', error: 'Lost connection to the Velostream engine.' });
                 }
             });
             port.postMessage({ type: 'HELLO', sessionId, streamId, resumed: !!resumed });
@@ -146,16 +146,16 @@
 
     /** Layout commands go straight to the content script that mounted this iframe. */
     function layout(cmd) {
-        try { window.parent.postMessage({ __faststream: 'layout', session: sessionId, ...cmd }, '*'); } catch (_) { /* detached */ }
+        try { window.parent.postMessage({ __velostream: 'layout', session: sessionId, ...cmd }, '*'); } catch (_) { /* detached */ }
     }
 
-    if (!sessionId || !streamId || !globalThis.FastStreamPlayer) {
-        document.body.textContent = 'FastStream: missing session.';
+    if (!sessionId || !streamId || !globalThis.VelostreamPlayer) {
+        document.body.textContent = 'Velostream: missing session.';
         return;
     }
     const startTime = parseFloat(params.get('t'));
     // eslint-disable-next-line no-new
-    new globalThis.FastStreamPlayer(new EnginePort(), {
+    new globalThis.VelostreamPlayer(new EnginePort(), {
         layout,
         mountMode: params.get('mode') || 'inline',
         startTime: Number.isFinite(startTime) && startTime > 1 ? startTime : null,

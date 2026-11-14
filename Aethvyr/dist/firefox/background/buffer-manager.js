@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - Buffer Manager
+ * Velostream - Buffer Manager
  *
  * IndexedDB ring buffer for prefetched segments. Two object stores share the compound
  * primary key [tabId, streamId, segmentId]:
@@ -12,7 +12,7 @@
  * not protected (i.e. not inside the downloader's look-ahead window).
  */
 
-const DB_NAME = 'FastStreamDB';
+const DB_NAME = 'VelostreamDB';
 const DB_VERSION = 2;
 const META = 'meta';
 const DATA = 'data';
@@ -202,6 +202,21 @@ export class BufferManager {
             return null;
         }
         return { data: rec.data, mime: rec.mime || '' };
+    }
+
+    /** Mark a segment as played (metadata only - the data is read by the player directly). */
+    markServed(segmentId) {
+        if (!this.keys.has(segmentId)) return;
+        openDB().then(db => {
+            const tx = db.transaction(META, 'readwrite');
+            const store = tx.objectStore(META);
+            const key = [this.tabId, this.streamId, segmentId];
+            const req = store.get(key);
+            req.onsuccess = () => {
+                const meta = req.result;
+                if (meta && !meta.served) store.put({ ...meta, served: true, timestamp: Date.now() });
+            };
+        }).catch(() => { /* best effort */ });
     }
 
     /** Evict at least `bytesNeeded` bytes for this tab (served-first, then unprotected). */

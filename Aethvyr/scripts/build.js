@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - Build script
+ * Velostream - Build script
  *
  *   node scripts/build.js                   -> dist/chrome + dist/firefox
  *   node scripts/build.js --target=chrome   -> dist/chrome only
@@ -22,7 +22,7 @@ const DIST = path.join(ROOT, 'dist');
 const SHARED_FILES = ['background', 'common', 'content', 'player', 'popup', 'icons', 'rules'];
 const SHAKA_PATH = path.join(ROOT, 'node_modules', 'shaka-player', 'dist', 'shaka-player.compiled-es2021.js');
 const SHAKA_LICENSE = path.join(ROOT, 'node_modules', 'shaka-player', 'LICENSE');
-const GECKO_ID = 'faststream-mobile@antigravity.dev';
+const GECKO_ID = 'velostream@antigravity.dev';
 
 const args = process.argv.slice(2);
 const targetArg = (args.find(a => a.startsWith('--target=')) || '').split('=')[1];

@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - Content Sniffer & Bridge (ISOLATED world, every frame)
+ * Velostream - Content Sniffer & Bridge (ISOLATED world, every frame)
  *
  * Roles:
  *  1. Relay interceptor detections (MAIN world) to the engine - de-duplicated.
@@ -7,20 +7,20 @@
  *  3. FETCH_PROXY executor: the engine asks THIS frame to fetch with the page's identity;
  *     bodies come back from the MAIN world as transferred ArrayBuffers and are packed
  *     (ArrayBuffer on Firefox, base64 on Chromium) for runtime messaging.
- *  4. SUSPEND_MEDIA / RESTORE_MEDIA: pause + mute native players while FastStream plays.
+ *  4. SUSPEND_MEDIA / RESTORE_MEDIA: pause + mute native players while Velostream plays.
  *  5. Top frame only: BRIDGE between the MAIN-world player (private MessagePort) and the
- *     engine (runtime port "faststream-player"), plus chrome.storage access for settings.
+ *     engine (runtime port "velostream-player"), plus chrome.storage access for settings.
  */
 (function () {
     'use strict';
-    if (globalThis.__FASTSTREAM_SNIFFER__) return;
-    globalThis.__FASTSTREAM_SNIFFER__ = true;
+    if (globalThis.__VELOSTREAM_SNIFFER__) return;
+    globalThis.__VELOSTREAM_SNIFFER__ = true;
 
-    const S = globalThis.FastStreamShared;
+    const S = globalThis.VelostreamShared;
     const api = S.api;
     const IS_TOP = window === window.top;
-    const TAG_FROM_PAGE = 'faststream-interceptor';
-    const TAG_TO_PAGE = 'faststream-sniffer';
+    const TAG_FROM_PAGE = 'velostream-interceptor';
+    const TAG_TO_PAGE = 'velostream-sniffer';
     const PROXY_TIMEOUT_MS = 55000;
 
     let contextValid = true;
@@ -126,12 +126,12 @@
 
     function collectMedia(root, out) {
         root.querySelectorAll('video, audio').forEach(el => out.push(el));
-        // Walk open shadow roots (custom player elements) except FastStream's own host.
+        // Walk open shadow roots (custom player elements) except Velostream's own host.
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
         let node = walker.nextNode();
         let budget = 5000; // bound the cost on huge DOMs
         while (node && budget-- > 0) {
-            if (node.shadowRoot && node.id !== 'faststream-host') collectMedia(node.shadowRoot, out);
+            if (node.shadowRoot && node.id !== 'velostream-host') collectMedia(node.shadowRoot, out);
             node = walker.nextNode();
         }
         return out;
@@ -197,7 +197,7 @@
     }, true);
 
     // ------------------------------------------------------------------
-    // 4. Native media suspension while FastStream plays
+    // 4. Native media suspension while Velostream plays
     // ------------------------------------------------------------------
     let suspended = null; // Map<HTMLMediaElement, {muted:boolean}>
 
@@ -209,7 +209,7 @@
     }
 
     function onNativePlay(e) {
-        // Media events do not escape shadow roots, so FastStream's own <video> never lands here.
+        // Media events do not escape shadow roots, so Velostream's own <video> never lands here.
         suspendElement(e.target);
     }
 
@@ -410,7 +410,7 @@
 
     function onLayoutMessage(e) {
         const d = e.data;
-        if (!mount.frame || e.source !== mount.frame.contentWindow || !d || d.__faststream !== 'layout' || d.session !== mount.session) return;
+        if (!mount.frame || e.source !== mount.frame.contentWindow || !d || d.__velostream !== 'layout' || d.session !== mount.session) return;
         switch (d.cmd) {
             case 'close':
                 unmountPlayer();
@@ -472,7 +472,7 @@
 
         const frame = document.createElement('iframe');
         frame.src = url.href;
-        frame.title = 'FastStream player';
+        frame.title = 'Velostream player';
         frame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write');
         frame.setAttribute('allowfullscreen', '');
         mount.frame = frame;
@@ -501,7 +501,7 @@
     }
 
     // ------------------------------------------------------------------
-    // 6. On-page "Play in FastStream" glass pill
+    // 6. On-page "Play in Velostream" glass pill
     //    Shown over the largest visible <video> of this frame (or bottom-right of the top
     //    frame when no frame reports a <video>). Draggable, dismissible, keyboard accessible.
     //    Closed shadow root: page CSS cannot restyle it, page JS cannot read it.
@@ -560,17 +560,17 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
     function ensureBadge() {
         if (badge.host || !document.documentElement) return;
-        const host = document.createElement('faststream-badge');
+        const host = document.createElement('velostream-badge');
         host.style.cssText = 'all: initial; position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 2147483646;';
         const shadow = host.attachShadow({ mode: 'closed' });
         shadow.innerHTML = `<style>${BADGE_CSS}</style>
-<div class="pill" role="group" aria-label="FastStream" hidden>
-  <button type="button" class="play" aria-label="Play this video in FastStream">
+<div class="pill" role="group" aria-label="Velostream" hidden>
+  <button type="button" class="play" aria-label="Play this video in Velostream">
     <svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.2a.6.6 0 0 0 .5 1H11l-1 7.8 8.5-11.2a.6.6 0 0 0-.5-1H12z"/></svg>
-    <span class="label">FastStream</span><span class="meta" aria-hidden="true"></span>
+    <span class="label">Velostream</span><span class="meta" aria-hidden="true"></span>
   </button>
   <span class="divider" aria-hidden="true"></span>
-  <button type="button" class="close" aria-label="Hide the FastStream button on this page">
+  <button type="button" class="close" aria-label="Hide the Velostream button on this page">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
   </button>
 </div>`;
@@ -649,7 +649,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
         if (!badge.shadow) return;
         const pill = badge.shadow.querySelector('.pill');
         badge.shadow.querySelector('.meta').textContent = s.label ? `• ${s.label}` : '';
-        badge.shadow.querySelector('.play').setAttribute('aria-label', `Play this video in FastStream${s.label ? `, ${s.label}` : ''}`);
+        badge.shadow.querySelector('.play').setAttribute('aria-label', `Play this video in Velostream${s.label ? `, ${s.label}` : ''}`);
         pill.hidden = false;
         positionBadge();
         if (!badge.timer) badge.timer = setInterval(() => { badge.target = largestVideo() || badge.target; positionBadge(); }, 1000);
@@ -663,11 +663,11 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
         try {
             const res = await api.runtime.sendMessage({ action: 'LAUNCH_FROM_PAGE' });
             if (!res || !res.ok) throw new Error((res && res.error) || 'Could not open the player');
-            label.textContent = 'FastStream';
+            label.textContent = 'Velostream';
         } catch (err) {
             label.textContent = 'Can\'t play here';
             badge.shadow.querySelector('.play').title = String(err && err.message || err);
-            setTimeout(() => { label.textContent = 'FastStream'; }, 3000);
+            setTimeout(() => { label.textContent = 'Velostream'; }, 3000);
         } finally {
             badge.busy = false;
         }

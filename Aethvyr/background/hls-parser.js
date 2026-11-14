@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - HLS playlist parser (RFC 8216 subset used by real-world players).
+ * Velostream - HLS playlist parser (RFC 8216 subset used by real-world players).
  *
  * The background engine uses this to understand what the player is streaming so it can
  * prefetch ahead, map a seek time to a segment index, probe stream metadata for the popup

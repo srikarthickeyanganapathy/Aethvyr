@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - Player UI
+ * Velostream - Player UI
  *
  * Runs inside the extension page player/player.html, which the content script mounts as an
  * <iframe> exactly over the site's own <video> (or over the page when no video element exists).
@@ -10,7 +10,7 @@
  * (IndexedDB cache, parallel prefetch, range accelerator, ABR, live DVR) -> frame that owns
  * the stream (page cookies / Referer), with a direct-fetch fallback.
  *
- * UI: Shadow DOM (#faststream-host). Glass design system (frosted capsules, 4/8px grid,
+ * UI: Shadow DOM (#velostream-host). Glass design system (frosted capsules, 4/8px grid,
  * 1.8px-stroke SVG icons, tabular numerals), WCAG 2.2: roles, labels, live announcements,
  * focus trapping, >=44px targets, high contrast, reduced motion, UI scaling.
  */
@@ -328,7 +328,7 @@
                 if (ctx.state === 'suspended') ctx.resume().catch(() => { });
                 return true;
             } catch (e) {
-                console.warn('[FastStream] Audio graph unavailable:', e);
+                console.warn('[Velostream] Audio graph unavailable:', e);
                 this.ctx = null;
                 return false;
             }
@@ -757,7 +757,7 @@ input[type="text"] { width: 100%; min-width: 0; }
     // =====================================================================
     // Player
     // =====================================================================
-    class FastStreamPlayer {
+    class VelostreamPlayer {
         /**
          * @param {{postMessage:Function, onmessage:Function, close:Function}} rawPort EnginePort
          * @param {{layout:Function, mountMode:string, startTime:number|null, pageTitle:string}} host
@@ -817,6 +817,9 @@ input[type="text"] { width: 100%; min-width: 0; }
             const [settingsMsg, init] = await Promise.all([this.port.request('SETTINGS_GET'), this.initPromise]);
             this.settings = settingsMsg.settings;
             this.stream = init.stream;
+            this.tabId = init.tabId;
+            this.sessionId = init.sessionId;
+            this.cacheReady = typeof init.tabId === 'number' && !!init.sessionId;
             this.qualityCap = this.settings.qualityCap || 0;
             const title = this.hostApi.pageTitle || this.stream.title || this.titleFromUrl(this.stream.url);
             this.$('.title').textContent = title;
@@ -824,12 +827,13 @@ input[type="text"] { width: 100%; min-width: 0; }
             let domain = '';
             try { domain = new URL(this.stream.url).hostname; } catch (_) { domain = location.hostname; }
             this.$('.domain').textContent = domain;
-            this.root.setAttribute('aria-label', `FastStream player: ${title}`);
+            this.root.setAttribute('aria-label', `Velostream player: ${title}`);
             this.applySettings();
             await this.loadBookmarks();
             // Continue from where the site's own player was (handed over by the content script).
             await this.load(this.hostApi.startTime || undefined);
-            if (!this.hostApi.startTime) this.checkResume();
+            // Position (unless the site's own player handed one over) + per-video subtitle offset / loop.
+            this.checkResume();
         }
 
         titleFromUrl(url) {
@@ -875,6 +879,7 @@ input[type="text"] { width: 100%; min-width: 0; }
                 this.onTracksChanged();
             }
             v.playbackRate = this.settings.defaultSpeed || 1;
+            this.restoreRememberedState();
             this.setupMediaSession();
             try {
                 await v.play();
@@ -893,8 +898,10 @@ input[type="text"] { width: 100%; min-width: 0; }
             this.player.configure({
                 abr: { enabled: false },               // the background ABRController decides
                 streaming: {
-                    bufferingGoal: 30,
-                    rebufferingGoal: 2,
+                    // Segments come from the local pre-buffer, so start/resume after 0.5 s of
+                    // media instead of 2 s, and keep a modest MSE buffer (mobile memory limits).
+                    bufferingGoal: 45,
+                    rebufferingGoal: 0.5,
                     bufferBehind: 30,                   // continuous SourceBuffer.remove() of played media
                     retryParameters: retry,
                     segmentPrefetchLimit: 0,            // prefetching is done by the engine workers
@@ -919,6 +926,26 @@ input[type="text"] { width: 100%; min-width: 0; }
             NE.registerScheme('https', plugin, NE.PluginPriority.APPLICATION, false);
         }
 
+        /**
+         * Read a cached segment straight from the extension's IndexedDB (same origin as the
+         * background engine). Key: [tabId, sessionId, segmentKey] - see background/buffer-manager.js.
+         */
+        readCache(segmentKey) {
+            if (!this.cacheDb) {
+                this.cacheDb = new Promise((resolve, reject) => {
+                    const req = indexedDB.open('VelostreamDB');
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                });
+            }
+            return this.cacheDb.then(db => new Promise((resolve, reject) => {
+                if (!db.objectStoreNames.contains('data')) { resolve(null); return; }
+                const req = db.transaction('data', 'readonly').objectStore('data').get([this.tabId, this.sessionId, segmentKey]);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => reject(req.error);
+            }));
+        }
+
         /** HTTP status of a URL as seen through the engine (page cookies/Referer); 0 = network error. */
         probeStatus(url) {
             return new Promise(resolve => {
@@ -938,11 +965,21 @@ input[type="text"] { width: 100%; min-width: 0; }
             const reqId = `n${++this.netSeq}`;
             const started = performance.now();
             let entry = null;
-            const promise = new Promise((resolve, reject) => {
+            const send = (zeroCopy) => new Promise((resolve, reject) => {
                 entry = { resolve, reject };
                 this.net.set(reqId, entry);
-                this.port.send({ type: 'REQUEST', reqId, url: uri, method: request.method || 'GET', headers: { ...(request.headers || {}) }, kind });
-            }).then(res => {
+                this.port.send({ type: 'REQUEST', reqId, url: uri, method: request.method || 'GET', headers: { ...(request.headers || {}) }, kind, zeroCopy });
+            });
+            const promise = send(kind === 'segment' && this.cacheReady).then(async res => {
+                if (res.ok && res.inCache) {
+                    // Zero-copy: the engine stored the segment; read it from IndexedDB directly.
+                    const rec = await this.readCache(res.cacheKey).catch(() => null);
+                    if (rec && rec.data) {
+                        res = { ...res, data: rec.data, headers: { ...(res.headers || {}), ...(rec.mime ? { 'content-type': rec.mime } : {}) } };
+                    } else {
+                        res = await send(false); // evicted in between: ask for the bytes inline
+                    }
+                }
                 if (!res.ok) {
                     if (res.status >= 400) throw new E(E.Severity.RECOVERABLE, E.Category.NETWORK, E.Code.BAD_HTTP_STATUS, uri, res.status, res.error || '', res.headers || {}, requestType, uri);
                     throw new E(E.Severity.RECOVERABLE, E.Category.NETWORK, E.Code.HTTP_ERROR, uri, new Error(res.error || 'Network error'), requestType);
@@ -974,7 +1011,13 @@ input[type="text"] { width: 100%; min-width: 0; }
             clearTimeout(this.islandTimer);
             clearTimeout(this.saveTimer);
             clearInterval(this.sleepFadeTimer);
-            if (this.pendingPatch) this.port.send({ type: 'SETTINGS_SET', patch: this.pendingPatch });
+            // Flush debounced saves (remembered volume/quality/subtitles and speed).
+            const flush = { ...(this.pendingPatch || {}) };
+            if (this.memoryTimer && this.settings) flush.memory = { ...this.settings.memory };
+            if (this.speedTimer && this.pendingSpeed) flush.defaultSpeed = this.pendingSpeed;
+            clearTimeout(this.memoryTimer);
+            clearTimeout(this.speedTimer);
+            if (Object.keys(flush).length) this.port.send({ type: 'SETTINGS_SET', patch: flush });
             for (const d of this.disposers.splice(0)) { try { d(); } catch (_) { /* ignore */ } }
             for (const e of this.net.values()) { try { e.reject(new Error('closed')); } catch (_) { /* ignore */ } }
             this.net.clear();
@@ -1066,10 +1109,10 @@ input[type="text"] { width: 100%; min-width: 0; }
         $$(sel) { return Array.from(this.shadow.querySelectorAll(sel)); }
 
         buildDom() {
-            const old = document.getElementById('faststream-host');
+            const old = document.getElementById('velostream-host');
             if (old) old.remove();
             const host = document.createElement('div');
-            host.id = 'faststream-host';
+            host.id = 'velostream-host';
             this.host = host;
             this.applyHostRect();
             this.shadow = host.attachShadow({ mode: 'open' });
@@ -1079,7 +1122,7 @@ input[type="text"] { width: 100%; min-width: 0; }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <filter id="fs-sharpen"><feConvolveMatrix id="fs-kernel" order="3" kernelMatrix="0 0 0 0 1 0 0 0 0" preserveAlpha="true"/></filter>
 </svg>
-<div class="root" role="dialog" aria-modal="true" aria-label="FastStream player" tabindex="-1" data-rm="system">
+<div class="root" role="dialog" aria-modal="true" aria-label="Velostream player" tabindex="-1" data-rm="system">
   <div class="stage">
     <div class="vbox"><video playsinline webkit-playsinline preload="auto" aria-label="Video"></video></div>
     <div class="audio-poster" aria-hidden="true">${icon('headphones', 64)}<span>Audio-only mode</span></div>
@@ -1098,7 +1141,7 @@ input[type="text"] { width: 100%; min-width: 0; }
       <div class="pill-left glass">
         <button type="button" class="ib btn-close" aria-label="Close player">${icon('close', 18)}</button>
         <span class="vdiv" aria-hidden="true"></span>
-        <div class="titles"><span class="title">FastStream</span><span class="domain"></span></div>
+        <div class="titles"><span class="title">Velostream</span><span class="domain"></span></div>
         <span class="chip abr num" aria-hidden="true" hidden></span>
         <span class="chip sleep-chip num" hidden>${icon('moon')}<span></span></span>
       </div>
@@ -1316,7 +1359,11 @@ input[type="text"] { width: 100%; min-width: 0; }
                 if (this.sleep && this.sleep.mode === 'eov') this.finishSleep();
             });
             media('ratechange', () => this.updateSpeedUi());
-            media('volumechange', () => this.updateVolumeUi());
+            media('volumechange', () => {
+                this.updateVolumeUi();
+                // Remember volume/mute, but not the sleep timer's fade-out or a restore in progress.
+                if (!this.restoring && !(this.sleep && this.sleep.fading)) this.remember({ volume: v.volume, muted: v.muted });
+            });
             media('loadedmetadata', () => { this.layoutVideo(); this.updateQualityBadge(); this.renderMarks(); });
             media('durationchange', () => this.renderMarks());
             media('resize', () => { this.layoutVideo(); this.updateQualityBadge(); });
@@ -1328,7 +1375,7 @@ input[type="text"] { width: 100%; min-width: 0; }
                 // <video> only reports "format error"; ask the engine what the server really said.
                 this.probeStatus(this.stream.url).then(status => {
                     if (status === 401 || status === 403) {
-                        this.showError('Access denied', `The server refused the file (HTTP ${status}). The link may have expired. Reload the page, start the video there briefly, then open FastStream again.`);
+                        this.showError('Access denied', `The server refused the file (HTTP ${status}). The link may have expired. Reload the page, start the video there briefly, then open Velostream again.`);
                     } else if (status >= 400) {
                         this.showError('Cannot load this file', `The server returned HTTP ${status}.`);
                     } else if (!status) {
@@ -1543,6 +1590,12 @@ input[type="text"] { width: 100%; min-width: 0; }
             const r = Math.round(clamp(rate, 0.25, 4) * 100) / 100;
             this.video.playbackRate = r;
             if (announce) this.announce(`Speed ${fmtRate(r)}`, 'speed');
+            // The chosen speed becomes the starting speed of the next video.
+            if (this.settings && this.settings.defaultSpeed !== r) {
+                this.pendingSpeed = r;
+                clearTimeout(this.speedTimer);
+                this.speedTimer = setTimeout(() => { this.speedTimer = null; this.saveSettings({ defaultSpeed: r }); }, 400);
+            }
         }
 
         /** User-facing rate. Shaka parks video.playbackRate at 0 while buffering; ignore that. */
@@ -1778,7 +1831,7 @@ input[type="text"] { width: 100%; min-width: 0; }
         onShakaError(err) {
             if (!err) return;
             const code = err.code;
-            console.warn('[FastStream] Shaka error', code, err);
+            console.warn('[Velostream] Shaka error', code, err);
             if (code === 3017) {
                 // QUOTA_EXCEEDED_ERROR: mobile SourceBuffer limits. Shrink buffers and keep going.
                 this.player.configure({ streaming: { bufferBehind: 8, bufferingGoal: 15 } });
@@ -1790,7 +1843,7 @@ input[type="text"] { width: 100%; min-width: 0; }
             if (code === 1001) {
                 const status = err.data && err.data[1];
                 msg = status === 403 || status === 401
-                    ? `The server refused access (HTTP ${status}). The link may have expired. Reload the page, start the video there briefly, then open FastStream again.`
+                    ? `The server refused access (HTTP ${status}). The link may have expired. Reload the page, start the video there briefly, then open Velostream again.`
                     : `The server returned HTTP ${status}.`;
             } else if (code === 1002) {
                 msg = 'Network error while loading the stream. Check your connection and retry.';
@@ -1873,6 +1926,11 @@ input[type="text"] { width: 100%; min-width: 0; }
                 this.port.send({ type: 'SET_QUALITY', mode: 'lock', variantId: id });
                 if (announce) this.announce(`${this.qualityName(t)} (${fmtBitrate(t.bandwidth)})`, 'studio');
             }
+            // User choices are remembered for the next video (audio-only's temporary lock is not).
+            if (announce) {
+                const t = id === 'auto' ? null : this.player.getVariantTracks().find(x => x.id === id);
+                this.remember({ qualityHeight: t ? (t.height || 0) : 0 });
+            }
             this.updateQualityBadge();
             this.sendTelemetry(true);
             this.refreshPopover();
@@ -1895,11 +1953,14 @@ input[type="text"] { width: 100%; min-width: 0; }
             try { return this.player.getAudioTracks(); } catch (_) { return []; }
         }
 
-        selectAudioTrack(index) {
+        selectAudioTrack(index, remember = true) {
             const t = this.audioTracks()[index];
             if (!t) return;
             this.player.selectAudioTrack(t);
-            this.announce(`Audio: ${t.label || t.language || `Track ${index + 1}`}`, 'wave');
+            if (remember) {
+                this.announce(`Audio: ${t.label || t.language || `Track ${index + 1}`}`, 'wave');
+                this.remember({ audioLang: t.language || '' });
+            }
             this.later(300, () => this.onTracksChanged());
         }
 
@@ -1908,11 +1969,11 @@ input[type="text"] { width: 100%; min-width: 0; }
             try { return this.player.getTextTracks(); } catch (_) { return []; }
         }
 
-        selectSubtitle(source, trackId) {
+        selectSubtitle(source, trackId, remember = true) {
             if (source === 'off') {
                 this.subs.source = 'off';
                 if (this.player) { try { this.player.selectTextTrack(null); } catch (_) { /* ignore */ } }
-                this.announce('Subtitles off', 'captions');
+                if (remember) { this.announce('Subtitles off', 'captions'); this.remember({ subsOn: false }); }
             } else if (source === 'external') {
                 if (!this.subs.externalCues) return;
                 this.subs.source = 'external';
@@ -1925,7 +1986,10 @@ input[type="text"] { width: 100%; min-width: 0; }
                 this.subs.source = 'shaka';
                 this.player.selectTextTrack(t);
                 this.lastShakaText = t.id;
-                this.announce(`Subtitles: ${t.label || t.language || 'on'}`, 'captions');
+                if (remember) {
+                    this.announce(`Subtitles: ${t.label || t.language || 'on'}`, 'captions');
+                    this.remember({ subsOn: true, subLang: t.language || '' });
+                }
             }
             this.subs.lastHtml = null;
             this.subs.render(this.video.currentTime);
@@ -2086,6 +2150,46 @@ input[type="text"] { width: 100%; min-width: 0; }
             this.announce(`Bookmark at ${fmtTime(t - r.start)}`, 'bookmark');
         }
 
+        // -----------------------------------------------------------------
+        // Remembered state
+        //   Global (settings.memory): volume, mute, quality, audio language, subtitles on/off +
+        //   language; speed via settings.defaultSpeed. Per video (history entry): position,
+        //   subtitle offset, A-B loop.
+        // -----------------------------------------------------------------
+        remember(patch) {
+            if (!this.settings) return;
+            this.settings.memory = { ...this.settings.memory, ...patch };
+            clearTimeout(this.memoryTimer);
+            this.memoryTimer = setTimeout(() => { this.memoryTimer = null; this.saveSettings({ memory: { ...this.settings.memory } }); }, 400);
+        }
+
+        /** Re-apply the last-used volume, quality, audio language and subtitles to this video. */
+        restoreRememberedState() {
+            const m = this.settings && this.settings.memory;
+            if (!m) return;
+            const v = this.video;
+            this.restoring = true;
+            v.volume = clamp(m.volume, 0, 1);
+            v.muted = !!m.muted;
+            this.restoring = false;
+            if (this.mode !== 'mse' || !this.player) return;
+            if (m.qualityHeight) {
+                const t = this.uniqueQualities().find(x => x.height === m.qualityHeight) ||
+                    this.uniqueQualities().filter(x => x.height && x.height <= m.qualityHeight).sort((a, b) => b.height - a.height)[0];
+                if (t) this.selectQuality(t.id, false);
+            }
+            if (m.audioLang) {
+                const tracks = this.audioTracks();
+                const i = tracks.findIndex(t => t.language === m.audioLang);
+                if (i >= 0 && !tracks[i].active) this.selectAudioTrack(i, false);
+            }
+            if (m.subsOn) {
+                const texts = this.textTracks();
+                const t = texts.find(x => m.subLang && x.language === m.subLang) || texts[0];
+                if (t) this.selectSubtitle('shaka', t.id, false);
+            }
+        }
+
         saveHistory(force) {
             if (!this.stream || !this.settings || this.closed || this.isLive()) return;
             const v = this.video;
@@ -2096,15 +2200,27 @@ input[type="text"] { width: 100%; min-width: 0; }
             this.port.send({
                 type: 'HISTORY_SAVE',
                 key: this.mediaKey(),
-                entry: { url: this.stream.url, title: this.$('.title').textContent, page: location.href, t: v.currentTime, d, done: d > 0 && v.currentTime > d - 20 }
+                entry: {
+                    url: this.stream.url, title: this.$('.title').textContent, page: location.href, t: v.currentTime, d,
+                    done: d > 0 && v.currentTime > d - 20,
+                    subOffset: this.subs.offset, loopA: this.loop.a, loopB: this.loop.b
+                }
             });
         }
 
         async checkResume() {
-            if (!this.settings || this.settings.autoResume === 'off' || this.isLive() || this.closed) return;
+            if (!this.settings || this.isLive() || this.closed) return;
             let entry = null;
             try { entry = (await this.port.request('HISTORY_GET', { key: this.mediaKey() })).value; } catch (_) { return; }
-            if (!entry || entry.done || entry.t < 15) return;
+            if (!entry) return;
+            // Per-video memory is restored even when the position itself is not.
+            if (Number.isFinite(entry.subOffset) && entry.subOffset) { this.subs.offset = entry.subOffset; this.subs.lastHtml = null; }
+            if (Number.isFinite(entry.loopA)) { this.loop = { a: entry.loopA, b: Number.isFinite(entry.loopB) ? entry.loopB : null }; this.renderMarks(); }
+            if (this.settings.autoResume === 'off') return;
+            if (entry.done || entry.t < 15) return;
+            // The site's own player may hand over its (often stale, paused) position; the
+            // furthest point actually reached wins.
+            if (this.hostApi.startTime && entry.t <= this.hostApi.startTime + 5) return;
             const d = Number.isFinite(this.video.duration) ? this.video.duration : entry.d;
             if (d && entry.t > d - 20) return;
             this.resumeAt = entry.t;
@@ -2268,7 +2384,7 @@ input[type="text"] { width: 100%; min-width: 0; }
                 c.getContext('2d').drawImage(v, 0, 0);
                 c.toBlob(blob => {
                     if (!blob) { this.announce('Screenshot failed', 'warn'); return; }
-                    downloadBlob(this.shadow, blob, `faststream-${fmtTime(v.currentTime).replace(/:/g, '-')}.png`);
+                    downloadBlob(this.shadow, blob, `velostream-${fmtTime(v.currentTime).replace(/:/g, '-')}.png`);
                     this.announce('Screenshot saved', 'camera');
                 }, 'image/png');
             } catch (e) {
@@ -2321,7 +2437,7 @@ input[type="text"] { width: 100%; min-width: 0; }
                 }
                 const blob = await new Promise(res => c.toBlob(res, 'image/png'));
                 if (!blob) throw new Error('encode failed');
-                downloadBlob(this.shadow, blob, `faststream-burst-${fmtTime(v.currentTime).replace(/:/g, '-')}.png`);
+                downloadBlob(this.shadow, blob, `velostream-burst-${fmtTime(v.currentTime).replace(/:/g, '-')}.png`);
                 this.announce('Burst contact sheet saved', 'burst');
             } catch (e) {
                 this.announce('Burst blocked: cross-origin video without CORS', 'warn');
@@ -2523,7 +2639,7 @@ input[type="text"] { width: 100%; min-width: 0; }
             const mseHtml = mse.join('');
             if (mseHtml !== this.lastMseHtml) { this.lastMseHtml = mseHtml; this.$('.layers-mse').innerHTML = mseHtml; }
 
-            // FastStream IndexedDB prefetch (engine timeline == presentation time for VOD HLS)
+            // Velostream IndexedDB prefetch (engine timeline == presentation time for VOD HLS)
             let cacheHtml = '';
             if (this.engineStats && !live && this.stream && this.stream.type === 'hls') {
                 cacheHtml = (this.engineStats.cachedRanges || []).map(cr => {
@@ -3252,7 +3368,7 @@ ${this.selectField('pf-seek', 'Seek step', SEEK_STEPS.map(v => [v, `${v} s`]), s
 ${this.selectField('pf-defspeed', 'Default speed', SPEED_PRESETS.map(p => [p, fmtRate(p)]), s.defaultSpeed)}
 ${this.selectField('pf-defcap', 'Default resolution cap', QUALITY_CAPS, s.qualityCap)}
 ${this.switchField('pf-autofs', 'Full screen on first tap', s.autoFullscreen)}
-${this.switchField('pf-badge', 'On-page Play in FastStream button', s.quickLaunchBadge)}
+${this.switchField('pf-badge', 'On-page Play in Velostream button', s.quickLaunchBadge)}
 <div class="section-label">Gestures</div>
 ${this.switchField('pf-g-enabled', 'Touch gestures', g.enabled)}
 ${this.switchField('pf-g-doubleTapSeek', 'Double-tap to seek', g.doubleTapSeek)}
@@ -3461,7 +3577,7 @@ ${this.switchField('pf-g-pinchZoom', 'Pinch to zoom', g.pinchZoom)}
         setupMediaSession() {
             if (!('mediaSession' in navigator)) return;
             try {
-                navigator.mediaSession.metadata = new MediaMetadata({ title: this.$('.title').textContent, artist: 'FastStream' });
+                navigator.mediaSession.metadata = new MediaMetadata({ title: this.$('.title').textContent, artist: 'Velostream' });
                 const ms = navigator.mediaSession;
                 ms.setActionHandler('play', () => this.video.play());
                 ms.setActionHandler('pause', () => this.video.pause());
@@ -3473,5 +3589,5 @@ ${this.switchField('pf-g-pinchZoom', 'Pinch to zoom', g.pinchZoom)}
     }
 
     // Started by player.js with an EnginePort and the host layout bridge.
-    window.FastStreamPlayer = FastStreamPlayer;
+    window.VelostreamPlayer = VelostreamPlayer;
 })();

@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - In-Page Interceptor
+ * Velostream - In-Page Interceptor
  *
  * Registered in manifest.json as a `"world": "MAIN"` content script at document_start in all
  * frames, so it runs before page scripts, is immune to the page's CSP, and inherits the
@@ -13,11 +13,11 @@
  */
 (function () {
     'use strict';
-    if (window.__FASTSTREAM_INTERCEPTOR__) return;
-    Object.defineProperty(window, '__FASTSTREAM_INTERCEPTOR__', { value: true });
+    if (window.__VELOSTREAM_INTERCEPTOR__) return;
+    Object.defineProperty(window, '__VELOSTREAM_INTERCEPTOR__', { value: true });
 
-    const TAG_OUT = 'faststream-interceptor';
-    const TAG_IN = 'faststream-sniffer';
+    const TAG_OUT = 'velostream-interceptor';
+    const TAG_IN = 'velostream-sniffer';
     const MANIFEST_RE = /\.(m3u8|mpd)(\?|#|$)/i;
     const MANIFEST_MIME = /mpegurl|dash\+xml/i;
     const reported = new Set();
@@ -139,8 +139,8 @@
         const origAdd = window.MediaSource.prototype.addSourceBuffer;
         let signalled = false;
         window.MediaSource.prototype.addSourceBuffer = function (mimeType) {
-            // Ignore FastStream's own player (its host element lives in the top document).
-            if (!signalled && !document.getElementById('faststream-host')) {
+            // Ignore Velostream's own player (its host element lives in the top document).
+            if (!signalled && !document.getElementById('velostream-host')) {
                 signalled = true;
                 emit('MSE_INIT', { payload: { mimeType: String(mimeType || '') } });
             }

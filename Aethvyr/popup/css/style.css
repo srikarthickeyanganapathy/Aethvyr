@@ -1,4 +1,4 @@
-/* FastStream - Popup (macOS / iOS Control Center inspired)
+/* Velostream - Popup (macOS / iOS Control Center inspired)
  * 4/8px grid, frosted cards, 1.8px-stroke SVG icons, tabular numerals.
  * Text contrast: primary 17:1, secondary >= 7:1 on the card colour; status shown as text + dot. */
 
@@ -172,3 +172,8 @@ body.hc input[type="checkbox"][role="switch"] { outline: 2px solid #fff; }
 .swatch[aria-checked="true"]::after { content: ""; position: absolute; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #fff; }
 
 .foot { text-align: center; font-size: 11px; padding-bottom: 4px; }
+
+/* Per-site auto-replace toggle */
+.site { padding: 4px 12px; }
+.site-field > span { display: flex; flex-direction: column; min-width: 0; }
+.site-host { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

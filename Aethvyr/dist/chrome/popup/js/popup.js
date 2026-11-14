@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - Popup (Control Center style)
+ * Velostream - Popup (Control Center style)
  *
  * - Lists every detected stream of the active tab (ranked, ads flagged, probe metadata).
  * - Launches through the background engine (LAUNCH_PLAYER / LAUNCH_URL), which injects the
@@ -12,7 +12,7 @@
 (function () {
     'use strict';
 
-    const S = globalThis.FastStreamShared;
+    const S = globalThis.VelostreamShared;
     const api = S.api;
     const $ = (id) => document.getElementById(id);
 
@@ -194,7 +194,7 @@
     async function launch(stream, button) {
         button.disabled = true;
         showMessage('');
-        announce('Opening the FastStream player');
+        announce('Opening the Velostream player');
         const res = await send({ action: 'LAUNCH_PLAYER', tabId, streamId: stream.id });
         if (res && res.ok) {
             window.close();
@@ -319,6 +319,24 @@
         fillForm();
     }
 
+    /** Per-site auto-replace: detected videos on this site open in Velostream automatically. */
+    function setupSiteToggle(tab) {
+        let host = '';
+        try { const u = new URL(tab && tab.url); if (/^https?:$/.test(u.protocol)) host = u.hostname; } catch (_) { /* no url */ }
+        if (!host) return;
+        $('site-card').hidden = false;
+        $('site-host').textContent = host;
+        const box = $('site-auto');
+        box.checked = settings.autoSites.includes(host);
+        box.addEventListener('change', () => {
+            saveSettings(next => {
+                const set = new Set(next.autoSites);
+                if (box.checked) set.add(host); else set.delete(host);
+                next.autoSites = [...set];
+            }, box.checked ? `Auto-play on ${host} on` : `Auto-play on ${host} off`);
+        });
+    }
+
     // Firefox MV3 makes <all_urls> opt-in.
     async function checkPermissions() {
         if (!api.permissions || !api.permissions.contains) return;
@@ -331,11 +349,12 @@
     // Init
     // -------------------------------------------------------------------
     document.addEventListener('DOMContentLoaded', async () => {
-        $('version').textContent = `FastStream Mobile v${api.runtime.getManifest().version}`;
+        $('version').textContent = `Velostream v${api.runtime.getManifest().version}`;
         const [tab] = await api.tabs.query({ active: true, currentWindow: true });
         tabId = tab ? tab.id : null;
 
         await loadSettings();
+        setupSiteToggle(tab); // needs the loaded settings
         checkPermissions();
         renderHistory();
 

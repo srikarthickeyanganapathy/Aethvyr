@@ -1,15 +1,15 @@
 /**
- * FastStream Mobile - Shared constants & helpers.
+ * Velostream - Shared constants & helpers.
  *
  * Classic script (no import/export) so the SAME file can be loaded by:
  *   - the background service worker / event page (`import '../common/shared.js'`),
  *   - the popup (`<script src>`),
  *   - the ISOLATED-world content script (listed before sniffer.js in the manifest).
- * Everything is exposed on `globalThis.FastStreamShared`.
+ * Everything is exposed on `globalThis.VelostreamShared`.
  */
 (function (root) {
     'use strict';
-    if (root.FastStreamShared) return;
+    if (root.VelostreamShared) return;
 
     const api = (typeof root.browser !== 'undefined' && root.browser.runtime) ? root.browser : root.chrome;
 
@@ -54,14 +54,24 @@
         seekStep: 10,
         autoFullscreen: false,
         longPressRate: 2,
-        autoResume: 'ask',           // ask | always | off
+        autoResume: 'always',        // always | ask | off  (resume each video where you left it)
         skipSeconds: 85,             // "Skip intro" pill: 30 | 60 | 85 | 90
         smartSkip: false,            // fast-forward through black + silent stretches
-        quickLaunchBadge: true,      // on-page "Play in FastStream" pill
-        // Engine
-        maxBufferSec: 90,            // prefetch target ahead of the playhead
-        cacheSizeMB: 300,            // IndexedDB ring buffer per tab
-        maxWorkers: 6,               // upper bound for parallel segment downloads (2-8)
+        quickLaunchBadge: true,      // on-page "Play in Velostream" pill
+        autoSites: [],               // hostnames where detected videos open in Velostream automatically
+        // Last-used player state, restored for every video (like a native app remembers it)
+        memory: {
+            volume: 1,
+            muted: false,
+            subsOn: false,
+            subLang: '',
+            audioLang: '',
+            qualityHeight: 0         // 0 = Auto (ABR)
+        },
+        // Engine: pre-buffer the whole video in the background (bounded by the cache size)
+        maxBufferSec: 86400,         // seconds ahead to pre-download; 86400 = whole video
+        cacheSizeMB: 2048,           // IndexedDB ring buffer per tab
+        maxWorkers: 6,               // parallel segment downloads (2-8)
         rangeAccel: true,            // split large downloads into parallel Range sub-requests
         dvrMinutes: 30,              // live rewind window kept in the ring buffer (0 = off)
         // Gestures
@@ -91,7 +101,8 @@
             delayMs: 0               // 0-1000ms, delays audio relative to video
         },
         filterPresets: [],
-        keymap: DEFAULT_KEYMAP
+        keymap: DEFAULT_KEYMAP,
+        settingsVersion: 2
     });
 
     function isPlainObject(v) {
@@ -118,8 +129,19 @@
     function mergeSettings(stored) {
         const out = deepMerge(isPlainObject(stored) ? stored : {}, DEFAULT_SETTINGS);
         out.maxWorkers = Math.min(8, Math.max(2, out.maxWorkers | 0));
-        out.maxBufferSec = Math.min(600, Math.max(10, out.maxBufferSec));
-        out.cacheSizeMB = Math.min(4096, Math.max(32, out.cacheSizeMB));
+        // v2 migration: older builds stored a 90 s / 300 MB prefetch and "ask" resume.
+        if (!isPlainObject(stored) || !(stored.settingsVersion >= 2)) {
+            if (isPlainObject(stored) && Object.keys(stored).length) {
+                out.maxBufferSec = 86400;
+                out.cacheSizeMB = Math.max(out.cacheSizeMB, 2048);
+                out.autoResume = 'always';
+            }
+            out.settingsVersion = 2;
+        }
+        out.maxBufferSec = Math.min(86400, Math.max(10, out.maxBufferSec));
+        out.cacheSizeMB = Math.min(8192, Math.max(32, out.cacheSizeMB));
+        out.memory.volume = Math.min(1, Math.max(0, out.memory.volume));
+        out.autoSites = out.autoSites.filter(h => typeof h === 'string' && h.length < 256).slice(0, 500);
         out.audio.boost = Math.min(300, Math.max(100, out.audio.boost));
         out.audio.delayMs = Math.min(1000, Math.max(0, out.audio.delayMs));
         out.dvrMinutes = Math.min(180, Math.max(0, out.dvrMinutes));
@@ -230,7 +252,7 @@
         return `${(bps / 1e6).toFixed(bps >= 1e7 ? 0 : 1)} Mbps`;
     }
 
-    root.FastStreamShared = Object.freeze({
+    root.VelostreamShared = Object.freeze({
         api,
         IS_FIREFOX,
         DEFAULT_SETTINGS,

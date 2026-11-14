@@ -1,12 +1,12 @@
 /**
- * FastStream Mobile - Background Engine
+ * Velostream - Background Engine
  *
  * Control plane for stream detection, player launch, network proxying, prefetching, ABR,
  * telemetry and lifecycle. Runs as an MV3 service worker (Chromium) or event page (Firefox).
  *
  *   player-overlay.js (MAIN, top frame)
  *        ⇅ MessagePort (ArrayBuffers transferred)
- *   sniffer.js (ISOLATED, top frame)  ── runtime port "faststream-player" ──>  engine.js
+ *   sniffer.js (ISOLATED, top frame)  ── runtime port "velostream-player" ──>  engine.js
  *                                                                               │
  *   sniffer.js (ISOLATED, frame that owns the stream)  <── FETCH_PROXY {frameId} ┘
  *        ⇅ window.postMessage (transfer)
@@ -19,7 +19,7 @@ import { SegmentDownloader } from './downloader.js';
 import { ABRController } from './abr-controller.js';
 import { parsePlaylist, ivForSegment, decryptAes128 } from './hls-parser.js';
 
-const S = globalThis.FastStreamShared;
+const S = globalThis.VelostreamShared;
 const api = S.api;
 
 const MAX_STREAMS_PER_TAB = 40;
@@ -212,7 +212,29 @@ async function handleDetection(tabId, frameId, frameUrl, payload) {
     updateIcon(tabId);
     notifyFrames(tabId);
     if (type !== 'progressive') probeStream(tab, stream);
+    if (!stream.isAd && payload.method !== 'manual') maybeAutoLaunch(tab);
     return stream;
+}
+
+/**
+ * Auto-replace (per-site opt-in from the popup): the first real stream detected on an enabled
+ * site opens in Velostream automatically, once per page load. Waits briefly so the master
+ * playlist probe can win over its variant playlists.
+ */
+async function maybeAutoLaunch(tab) {
+    if (tab.autoLaunched || tab.playerSessionId || !settings.autoSites.length) return;
+    let host = '';
+    try { host = new URL((await api.tabs.get(tab.tabId)).url).hostname; } catch (_) { return; }
+    if (!settings.autoSites.includes(host)) return;
+    tab.autoLaunched = true;
+    setTimeout(() => {
+        const best = visibleStreams(tab).find(s => !s.isAd);
+        if (!best || tab.playerSessionId) return;
+        launchPlayer(tab.tabId, best.id).catch(err => {
+            tab.autoLaunched = false;
+            console.warn('[Engine] Auto-launch failed:', err && err.message);
+        });
+    }, 1500);
 }
 
 /** Sniff the first bytes of an extension-less URL to decide hls / dash / progressive. */
@@ -366,23 +388,61 @@ async function directFetch(url, { method = 'GET', headers = {}, signal }, frameU
     return { status: res.status, headers: outHeaders, url: res.url || url, data };
 }
 
+/** Hosts that only answer requests made from inside the page (cookie/session-bound CDNs). */
+const pageOnlyHosts = new Set();
+
+/**
+ * Transport, fastest path first:
+ *  1. Direct fetch from the extension (host permission: no CORS; the site's Referer/Origin and
+ *     auth headers are applied) - no content-script hop, no base64 round trips.
+ *  2. If the server refuses (401/403/network), fetch through the frame that owns the stream
+ *     (page cookies / session) and remember that this host needs it.
+ */
 function makeTransport(tabId, getStream) {
     return async (url, opts) => {
         const tab = await getTab(tabId);
         const stream = getStream();
         const frameId = pickFrameId(tab, stream);
+        const frameUrl = (stream && stream.frameUrl) || '';
         // Replay auth/token headers the site's player used for this host (Range stays ours).
         opts = { ...opts, headers: { ...capturedHeaders(url), ...(opts.headers || {}) } };
-        try {
-            return await proxyViaFrame(tabId, frameId, url, opts);
-        } catch (err) {
-            if (err.name === 'AbortError') throw err;
-            if (!err.proxyUnavailable) {
+        let host = '';
+        try { host = new URL(url).host; } catch (_) { /* opaque */ }
+
+        const viaPage = async () => {
+            try {
+                return await proxyViaFrame(tabId, frameId, url, opts);
+            } catch (err) {
+                if (err.name === 'AbortError') throw err;
                 if (err.status) return { status: err.status, headers: {}, url, data: new ArrayBuffer(0) };
                 throw err;
             }
-            // Frame gone or CORS refused in page context: fetch directly from the extension.
-            return directFetch(url, opts, (stream && stream.frameUrl) || '');
+        };
+
+        if (!pageOnlyHosts.has(host)) {
+            let direct = null;
+            try {
+                direct = await directFetch(url, opts, frameUrl);
+            } catch (err) {
+                if (err.name === 'AbortError') throw err;
+            }
+            if (direct && (direct.status < 400 || ![401, 403, 407, 451].includes(direct.status))) return direct;
+            // Refused or blocked outside the page: retry inside it.
+            try {
+                const res = await viaPage();
+                if (res.status < 400) pageOnlyHosts.add(host);
+                return res;
+            } catch (err) {
+                if (err.name === 'AbortError') throw err;
+                if (direct) return direct;
+                throw err;
+            }
+        }
+        try {
+            return await viaPage();
+        } catch (err) {
+            if (err.name === 'AbortError' || !err.proxyUnavailable) throw err;
+            return directFetch(url, opts, frameUrl); // frame gone: last resort
         }
     };
 }
@@ -598,7 +658,8 @@ async function handleRequest(session, msg) {
             method: msg.method || 'GET',
             headers: msg.headers || {},
             kind: msg.kind || 'segment',
-            signal: controller.signal
+            signal: controller.signal,
+            zeroCopy: !!msg.zeroCopy
         });
         if (controller.signal.aborted) return;
         session.post({
@@ -609,7 +670,10 @@ async function handleRequest(session, msg) {
             headers: res.headers,
             url: res.url,
             fromCache: res.fromCache,
-            data: S.packBinary(res.data)
+            // Cached segments are read by the player straight from IndexedDB (no copy).
+            inCache: !!res.inCache,
+            cacheKey: res.cacheKey,
+            data: res.inCache ? null : S.packBinary(res.data)
         });
     } catch (err) {
         if (controller.signal.aborted || (err && err.name === 'AbortError')) return;
@@ -805,7 +869,7 @@ async function exportProgressive(session, post, signal, name) {
 // Player port
 // ----------------------------------------------------------------------------
 api.runtime.onConnect.addListener((port) => {
-    if (port.name !== 'faststream-player') return;
+    if (port.name !== 'velostream-player') return;
     const tabId = port.sender && port.sender.tab ? port.sender.tab.id : -1;
     let session = null;
 
@@ -833,7 +897,7 @@ api.runtime.onConnect.addListener((port) => {
             // Direct media files are loaded by the player page's <video>: give those requests
             // the site's Referer/Origin so hot-link protection accepts them.
             if (session.stream.type === 'progressive') await ensureRefererRule(session.stream.url, session.stream.frameUrl || '');
-            session.post({ type: 'INIT', sessionId: session.id, stream: session.stream, resumed: !!msg.resumed });
+            session.post({ type: 'INIT', sessionId: session.id, tabId: session.tabId, stream: session.stream, resumed: !!msg.resumed });
             return;
         }
 
@@ -1111,6 +1175,7 @@ async function teardownTab(tabId, { keepPlayer = false, removed = false } = {}) 
         // Keep only the stream being played.
         for (const [id, s] of tab.streams) if (s.id !== session.stream.id) { tab.streams.delete(id); tab.byUrl.delete(s.url); }
         tab.children.clear();
+        tab.autoLaunched = false; // new page: auto-replace may run again
         persistTab(tabId);
     } else {
         tabs.delete(tabId);
@@ -1158,7 +1223,7 @@ async function startupSweep() {
 }
 
 // Read-only diagnostics handle (inspect from the service-worker devtools console).
-globalThis.FastStreamEngine = Object.freeze({ tabs, sessions, launchPlayer: (tabId, streamId, frameId) => launchPlayer(tabId, streamId, frameId) });
+globalThis.VelostreamEngine = Object.freeze({ tabs, sessions, launchPlayer: (tabId, streamId, frameId) => launchPlayer(tabId, streamId, frameId) });
 
 api.runtime.onStartup && api.runtime.onStartup.addListener(startupSweep);
 api.runtime.onInstalled.addListener(startupSweep);

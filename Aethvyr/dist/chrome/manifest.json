@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aethvyr 2.0",
-  "short_name": "FastStream",
+  "short_name": "Aethvyr",
   "version": "2.0.0",
   "description": "Accessible, customizable HLS/DASH/MP4 player with parallel prefetching for mobile and desktop browsers.",
   "permissions": [
@@ -75,7 +75,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "FastStream Mobile",
+    "default_title": "Velostream",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

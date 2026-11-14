@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FastStream</title>
+    <title>Aethvyr</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 
@@ -13,7 +13,7 @@
     <div id="app" data-accent="blue">
         <header class="app-header">
             <img class="app-icon" src="../icons/icon-48.png" alt="" width="28" height="28">
-            <h1>FastStream</h1>
+            <h1>Aethvyr</h1>
             <span id="status-pill" class="status-pill" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">Ready</span></span>
         </header>
 
@@ -22,7 +22,7 @@
 
         <section id="permission-banner" class="card warn" hidden aria-labelledby="perm-title">
             <h2 id="perm-title" class="card-title">Site access needed</h2>
-            <p class="muted">FastStream needs permission to read pages so it can detect and play videos.</p>
+            <p class="muted">Aethvyr needs permission to read pages so it can detect and play videos.</p>
             <button type="button" id="grant-permission" class="btn btn-primary">Allow access to websites</button>
         </section>
 
@@ -70,6 +70,16 @@
             <p id="empty-state" class="empty muted">Looking for videos… Start the video on the page if nothing appears.</p>
         </section>
 
+        <section id="site-card" class="card site" hidden aria-labelledby="site-title">
+            <label class="field site-field">
+                <span>
+                    <span id="site-title" class="section-title">Always play in Aethvyr</span>
+                    <span id="site-host" class="muted site-host"></span>
+                </span>
+                <input type="checkbox" role="switch" id="site-auto" aria-describedby="site-host">
+            </label>
+        </section>
+
         <form id="paste-form" class="paste" novalidate>
             <label for="paste-url" class="sr-only">Play any stream link</label>
             <input type="url" id="paste-url" placeholder="Play any .m3u8 / .mpd / .mp4 URL…" autocomplete="off" spellcheck="false" inputmode="url">
@@ -81,7 +91,7 @@
         <details id="history" class="card fold">
             <summary><span class="section-title">Continue watching</span><span id="history-count" class="count num">0</span></summary>
             <ul id="history-list" class="history-list"></ul>
-            <p id="history-empty" class="muted">Videos you watch in FastStream appear here with their position.</p>
+            <p id="history-empty" class="muted">Videos you watch in Aethvyr appear here with their position.</p>
             <button type="button" id="history-clear" class="btn btn-quiet small">Clear history</button>
         </details>
 
@@ -194,22 +204,21 @@
                 <fieldset>
                     <legend>Engine</legend>
                     <div class="field">
-                        <label for="s-maxBufferSec">Prefetch ahead</label>
+                        <label for="s-maxBufferSec">Pre-buffer ahead</label>
                         <select id="s-maxBufferSec" name="maxBufferSec" data-type="number">
-                            <option value="30">30 s</option>
-                            <option value="60">1 min</option>
-                            <option value="90">1.5 min</option>
-                            <option value="180">3 min</option>
+                            <option value="60">1 min (data saver)</option>
                             <option value="300">5 min</option>
+                            <option value="1800">30 min</option>
+                            <option value="86400">Whole video</option>
                         </select>
                     </div>
                     <div class="field">
                         <label for="s-cacheSizeMB">Cache per tab</label>
                         <select id="s-cacheSizeMB" name="cacheSizeMB" data-type="number">
-                            <option value="100">100 MB</option>
                             <option value="300">300 MB</option>
-                            <option value="500">500 MB</option>
                             <option value="1000">1 GB</option>
+                            <option value="2048">2 GB</option>
+                            <option value="5120">5 GB</option>
                         </select>
                     </div>
                     <div class="field">

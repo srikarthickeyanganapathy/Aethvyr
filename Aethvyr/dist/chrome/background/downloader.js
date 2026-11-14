@@ -1,5 +1,5 @@
 /**
- * FastStream Mobile - Segment Downloader
+ * Velostream - Segment Downloader
  *
  * One instance per player session. Responsibilities:
  *  - On-demand loads for the player (manifest / segment / key requests) with cache lookup,
@@ -80,6 +80,13 @@ export function sniffMedia(buf) {
         }
     }
     return null;
+}
+
+/** Trim junk in front of a segment and report its real container (cache stores clean data). */
+export function normalizeSegment(data, mime) {
+    const sniff = sniffMedia(data);
+    if (!sniff) return { data, mime: mime || '' };
+    return { data: sniff.offset ? data.slice(sniff.offset) : data, mime: sniff.mime };
 }
 
 function concatBuffers(buffers) {
@@ -284,6 +291,13 @@ export class SegmentDownloader {
         // Live playlists slide: a stale index (e.g. a DVR rewind segment) must not move the cursor.
         const seg = p.parsed.segments[loc.index];
         if (!seg || segmentKey(seg.uri, seg.range) !== key) return;
+        // A jump (seek from any source - our UI, the site, a chapter link) shows up as a request
+        // far from the cursor: stop downloads behind the new position so the jump gets the
+        // full bandwidth, and let the queue refill from there.
+        if (p.cursor >= 0 && (loc.index < p.cursor || loc.index > p.cursor + 3)) {
+            this._abortWhere(t => t.playlistUrl === p.url && t.index < loc.index);
+            this.concurrency = Math.min(8, Math.max(MIN_WORKERS, this.getSettings().maxWorkers || 6));
+        }
         p.cursor = loc.index;
         p.lastUsed = Date.now();
         // A different rendition of the same role became active: drop prefetches for the old one.
@@ -343,14 +357,25 @@ export class SegmentDownloader {
         return res;
     }
 
-    async _load({ url, method = 'GET', headers = {}, kind = 'segment', signal }) {
+    /**
+     * @param {boolean} zeroCopy the caller can read the IndexedDB cache itself (the player page
+     *   shares the extension origin): answer "it is cached under <key>" instead of shipping bytes.
+     */
+    async _load({ url, method = 'GET', headers = {}, kind = 'segment', signal, zeroCopy = false }) {
         const range = headers.Range || headers.range || null;
         const key = segmentKey(url, range);
         const cacheable = kind === 'segment' && method === 'GET';
+        const cachedReply = () => ({ status: range ? 206 : 200, headers: {}, data: null, url, fromCache: true, inCache: true, cacheKey: key });
 
         if (cacheable) {
             this.noteRequest(key);
-            const cached = await this.buffer.getSegment(key).catch(() => null);
+            if (zeroCopy && this.buffer.has(key)) {
+                this.stats.cacheHits++;
+                this.buffer.markServed(key);
+                this.schedulePump();
+                return cachedReply();
+            }
+            const cached = zeroCopy ? null : await this.buffer.getSegment(key).catch(() => null);
             if (cached) {
                 this.stats.cacheHits++;
                 this.schedulePump();
@@ -363,7 +388,8 @@ export class SegmentDownloader {
                     const res = await pending.promise;
                     if (res) {
                         this.stats.cacheHits++;
-                        return { ...res, fromCache: true };
+                        if (zeroCopy && this.buffer.has(key)) { this.buffer.markServed(key); return cachedReply(); }
+                        return { ...res, ...normalizeSegment(res.data, res.headers['content-type']), fromCache: true };
                     }
                 } catch (_) { /* prefetch failed or aborted - fall through to a direct load */ }
             }
@@ -372,12 +398,16 @@ export class SegmentDownloader {
 
         this.activeOnDemand++;
         try {
-            const res = await this._fetchWithRetry(url, { method, headers }, signal, true, cacheable);
-            if (cacheable && res.data && res.data.byteLength) {
-                this.buffer.storeSegment(key, res.data, res.headers['content-type'] || '').then(() => {
-                    // Already served to the player: mark as eligible for early eviction.
-                    return this.buffer.getSegment(key, { markServed: true });
-                }).catch(() => { /* cache is best-effort */ });
+            let res = await this._fetchWithRetry(url, { method, headers }, signal, true, cacheable);
+            if (cacheable && res.data && res.data.byteLength && res.status < 400) {
+                const norm = normalizeSegment(res.data, res.headers['content-type']);
+                res = { ...res, data: norm.data, headers: { ...res.headers, 'content-type': norm.mime } };
+                const stored = await this.buffer.storeSegment(key, norm.data, norm.mime).catch(() => false);
+                if (stored) {
+                    // Already served to the player: eligible for early eviction.
+                    this.buffer.markServed(key);
+                    if (zeroCopy) return cachedReply();
+                }
             }
             if ((kind === 'manifest') && res.data && res.status < 400) {
                 try {
@@ -421,11 +451,12 @@ export class SegmentDownloader {
         const maxWorkers = Math.min(8, Math.max(MIN_WORKERS, this.getSettings().maxWorkers || 6));
         const ahead = this.playback.bufferAhead + this.cachedAheadSeconds();
         const latency = this.stats.lastLatencyMs;
-        let target = this.concurrency;
-        if (ahead < 10 || latency > 600) target = maxWorkers;
-        else if (ahead < 30 || latency > 250) target = Math.min(maxWorkers, Math.max(this.concurrency, 4));
-        else if (ahead > this._windowSeconds() * 0.75) target = MIN_WORKERS;
-        else target = Math.max(MIN_WORKERS, Math.min(maxWorkers, 3));
+        // Whole-video pre-buffering: keep every worker busy until the target is nearly reached,
+        // then idle down to save battery. Latency only matters while the buffer is thin.
+        let target;
+        if (ahead >= this._prefetchWindow() * 0.95) target = MIN_WORKERS;
+        else if (ahead < 30 || latency > 250) target = maxWorkers;
+        else target = Math.max(MIN_WORKERS, maxWorkers - 1);
         this.concurrency = target;
     }
 
@@ -470,9 +501,15 @@ export class SegmentDownloader {
         });
     }
 
+    /** Look-ahead for new downloads: the full target, or 60 s once the cache cap is reached. */
+    _prefetchWindow() {
+        const full = this.buffer.capBytes && this.buffer.currentSize >= this.buffer.capBytes * 0.95;
+        return full ? Math.min(60, this._windowSeconds()) : this._windowSeconds();
+    }
+
     _buildQueue() {
         const tasks = [];
-        const windowSec = this._windowSeconds();
+        const windowSec = this._prefetchWindow();
         for (const p of this.activePlaylists()) {
             const segs = p.parsed.segments;
             if (!segs.length) continue;
@@ -520,8 +557,9 @@ export class SegmentDownloader {
             try {
                 const headers = task.range ? { Range: task.range } : {};
                 const res = await this._fetchWithRetry(task.url, { method: 'GET', headers }, controller.signal, false, true);
-                if (res.data && res.data.byteLength) {
-                    await this.buffer.storeSegment(task.key, res.data, res.headers['content-type'] || '').catch(err => {
+                if (res.data && res.data.byteLength && res.status < 400) {
+                    const norm = normalizeSegment(res.data, res.headers['content-type']);
+                    await this.buffer.storeSegment(task.key, norm.data, norm.mime).catch(err => {
                         console.warn('[Downloader] Cache store failed:', err && err.message);
                     });
                 }
