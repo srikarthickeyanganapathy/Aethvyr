@@ -239,9 +239,13 @@
                         <select id="s-resourceProfile" name="resourceProfile">
                             <option value="eco">Eco</option>
                             <option value="balanced">Balanced</option>
-                            <option value="max">Max</option>
+                            <option value="max">Performance</option>
                             <option value="custom">Custom</option>
                         </select>
+                    </div>
+                    <div class="field">
+                        <label for="s-prefetchMbps">Custom prefetch budget (Mbit/s, 0 = unlimited)</label>
+                        <input id="s-prefetchMbps" name="prefetchMbps" type="number" data-type="number" min="0" max="1000" step="1">
                     </div>
                     <div class="field">
                         <label for="s-maxBufferSec">Pre-buffer ceiling</label>
@@ -259,7 +263,7 @@
                         <input id="s-pausedBufferMB" name="pausedBufferMB" type="number" data-type="number" min="0" max="8192" step="1">
                     </div>
                     <div class="field">
-                        <label for="s-cacheSizeMB">Cache per tab</label>
+                        <label for="s-cacheSizeMB">Shared cache budget</label>
                         <select id="s-cacheSizeMB" name="cacheSizeMB" data-type="number">
                             <option value="256">256 MB</option>
                             <option value="512">512 MB</option>
