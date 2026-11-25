@@ -48,6 +48,10 @@
             </div>
         </section>
         <span id="stat-active" class="sr-only">0</span>
+        <div class="btn-row">
+            <button class="btn btn-quiet small" type="button" id="open-local">Open Local File</button>
+            <a class="btn btn-quiet small" href="guide.html" target="_blank" rel="noopener">Feature guide</a>
+        </div>
 
         <section id="player-section" class="card now" hidden aria-labelledby="player-title">
             <div class="now-head">
@@ -231,7 +235,20 @@
                 <fieldset>
                     <legend>Engine</legend>
                     <div class="field">
-                        <label for="s-maxBufferSec">Pre-buffer ahead</label>
+                        <label for="s-resourceProfile">Streaming profile</label>
+                        <select id="s-resourceProfile" name="resourceProfile">
+                            <option value="eco">Eco</option>
+                            <option value="balanced">Balanced</option>
+                            <option value="max">Performance</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="s-prefetchMbps">Custom prefetch budget (Mbit/s, 0 = unlimited)</label>
+                        <input id="s-prefetchMbps" name="prefetchMbps" type="number" data-type="number" min="0" max="1000" step="1">
+                    </div>
+                    <div class="field">
+                        <label for="s-maxBufferSec">Pre-buffer ceiling</label>
                         <select id="s-maxBufferSec" name="maxBufferSec" data-type="number">
                             <option value="30">30 s (data saver)</option>
                             <option value="60">1 min</option>
@@ -242,7 +259,11 @@
                         </select>
                     </div>
                     <div class="field">
-                        <label for="s-cacheSizeMB">Cache per tab</label>
+                        <label for="s-pausedBufferMB">Prefetch while paused (MB)</label>
+                        <input id="s-pausedBufferMB" name="pausedBufferMB" type="number" data-type="number" min="0" max="8192" step="1">
+                    </div>
+                    <div class="field">
+                        <label for="s-cacheSizeMB">Shared cache budget</label>
                         <select id="s-cacheSizeMB" name="cacheSizeMB" data-type="number">
                             <option value="256">256 MB</option>
                             <option value="512">512 MB</option>
