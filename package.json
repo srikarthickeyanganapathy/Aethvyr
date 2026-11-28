@@ -1,6 +1,6 @@
 {
     "name": "aethvyr",
-    "version": "2.10.0",
+    "version": "2.10.4",
     "description": "Aethvyr plays HLS, DASH and MP4 video in an accessible player with adaptive buffering and a personal library.",
     "private": true,
     "type": "module",

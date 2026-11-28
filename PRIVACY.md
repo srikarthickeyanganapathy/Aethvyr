@@ -91,3 +91,7 @@ Open an issue at
 ### Library artwork and organization
 
 Library artwork is off by default. Enabling **Load artwork from source websites** lets the library request publisher-supplied images from their hosting domains. Those hosts receive the image request and network address. The library suppresses the referrer. Episode corrections, the queue and its cleared snapshot, and optional watch statistics stay in local extension storage. Delete statistics from the Statistics view.
+
+### Whisper language learning
+
+Saved vocabulary and subtitle context stay in local extension storage. Private playback holds vocabulary only for the session. Wiktionary receives the selected term after a separate confirmation. Experimental transcription and translation use installed on-device browser capabilities. The extension does not request a microphone, download models or send the media or transcript to a translation provider.

@@ -16,6 +16,7 @@ export class SubtitleEngine {
         this.secondaryIndex = null;
         this.source = 'off';  // off | shaka | external
         this.offset = 0;
+        this.secondaryDelay = 0;
         this.speed = 1;       // cue timing scale (0.9-1.1) for frame-rate mismatched files
         this.shakaVisible = false;
         this.lastHtml = '';
@@ -111,7 +112,7 @@ export class SubtitleEngine {
             setHTML(this.layer, html);
         }
         if (this.topLayer) {
-            const top = this.secondaryCues ? SubtitleEngine.activeAt(this.secondaryCues, t) : [];
+            const top = this.secondaryCues ? SubtitleEngine.activeAt(this.secondaryCues, this.cueTime(time - this.secondaryDelay)) : [];
             const topHtml = top.length ? SubtitleEngine.linesHtml(top) : '';
             if (topHtml !== this.lastTopHtml) {
                 this.lastTopHtml = topHtml;

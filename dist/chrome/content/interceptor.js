@@ -19,7 +19,7 @@
     const TAG_OUT = 'velostream-interceptor';
     const TAG_IN = 'velostream-sniffer';
     // Manifest URLs: .m3u8/.mpd anywhere in the path or query, or format/mime hints in the query.
-    const MANIFEST_RE = /\.(m3u8|mpd)(\?|#|&|\/|$)|[?&](format|type|ext|output)=(m3u8|mpd|hls|dash)\b|[?&]mime(type)?=(application(%2f|\/)(x-mpegurl|vnd\.apple\.mpegurl|dash(%2b|\+)xml))/i;
+    const MANIFEST_RE = /\.(m3u8|mpd)(\?|#|&|$)|[?&](format|type|ext|output)=(m3u8|mpd|hls|dash)\b|[?&]mime(type)?=(application(%2f|\/)(x-mpegurl|vnd\.apple\.mpegurl|dash(%2b|\+)xml))/i;
     const MANIFEST_MIME = /mpegurl|dash\+xml|vnd\.mpeg\.dash\.mpd/i;
     // Subtitle files (sidecar captions loaded by the site's own player).
     const SUB_RE = /\.(vtt|srt|ass|ssa)(\?|#|$)/i;
@@ -27,6 +27,11 @@
     const MAX_SUBS = 24;
     const reportedSubs = new Set();
     const reported = new Set();
+    const mediaFetchOptions = new Map();
+    const REFERRER_POLICIES = new Set([
+        'no-referrer', 'no-referrer-when-downgrade', 'same-origin', 'origin',
+        'strict-origin', 'origin-when-cross-origin', 'strict-origin-when-cross-origin', 'unsafe-url'
+    ]);
     let signalled = false;
     let drmSignalled = false;
     let route = window.location.href;
@@ -37,6 +42,7 @@
         reported.clear();
         reportedSubs.clear();
         sniffed.clear();
+        mediaFetchOptions.clear();
         signalled = drmSignalled = false;
     }
 
@@ -64,17 +70,28 @@
         }
     }
 
+    function rememberMediaFetch(url, mime, credentials, referrerPolicy) {
+        if (!MANIFEST_RE.test(url) && !MANIFEST_MIME.test(mime || '') && !/^(?:video|audio)\//i.test(mime || '')) return;
+        const key = absolute(url)?.split('#', 1)[0];
+        if (!key || !/^https?:\/\//i.test(key)) return;
+        if (mediaFetchOptions.size >= 256) mediaFetchOptions.delete(mediaFetchOptions.keys().next().value);
+        mediaFetchOptions.set(key, {
+            credentials: ['omit', 'include'].includes(credentials) ? credentials : 'same-origin',
+            referrerPolicy: REFERRER_POLICIES.has(referrerPolicy) ? referrerPolicy : ''
+        });
+    }
+
     function report(rawUrl, method, mime) {
         const url = absolute(rawUrl);
         if (!url || url.startsWith('blob:') || url.startsWith('data:')) return;
         const byExt = MANIFEST_RE.test(url.split('#')[0]);
         const byMime = mime && MANIFEST_MIME.test(mime);
-        if (!byExt && !byMime) return;
+        if ((!byExt && !byMime) || /^(?:text\/html|application\/(?:json|xhtml\+xml))\b/i.test(mime || '')) return;
         const key = url.split('#')[0];
         if (reported.has(key)) return;
         if (reported.size >= 256) reported.delete(reported.values().next().value);
         reported.add(key);
-        const isHls = /m3u8|=hls(&|#|$)|mpegurl/i.test(url) || /mpegurl/i.test(mime || '');
+        const isHls = byMime ? /mpegurl/i.test(mime) : /\.m3u8(?:[?#&]|$)|=(?:m3u8|hls)(?:[&#]|$)|mpegurl/i.test(url);
         emit('STREAM_FOUND', { payload: { url: key, method, mime: mime || '', type: isHls ? 'hls' : 'dash' } });
     }
 
@@ -161,21 +178,30 @@
     window.fetch = function (resource, init) {
         const requestGeneration = generation;
         const url = urlOf(resource);
-        if (url) { report(url, 'fetch'); reportSubtitle(url); }
+        if (url) reportSubtitle(url);
         const p = origFetch.apply(this, arguments);
-        if (url && !MANIFEST_RE.test(url)) {
+        if (url) {
+            let credentials;
+            let referrerPolicy;
+            try {
+                credentials = init?.credentials ?? resource?.credentials;
+                referrerPolicy = init?.referrerPolicy ?? resource?.referrerPolicy;
+            } catch (_) { /* leave the page request alone */ }
             p.then(res => {
-                if (generation !== requestGeneration) return;
+                if (generation !== requestGeneration || !res.ok) return;
                 try {
                     const ct = res.headers.get('content-type');
                     const final = res.url || url;
-                    if (ct && MANIFEST_MIME.test(ct)) { report(final, 'fetch', ct); return; }
+                    rememberMediaFetch(final, ct, credentials, referrerPolicy);
+                    report(final, 'fetch', ct);
+                    if (ct && MANIFEST_MIME.test(ct)) return;
                     if (ct && SUB_MIME.test(ct)) { reportSubtitle(final, ct); return; }
-                    if (res.ok && res.type !== 'opaque' && shouldSniff(final, ct, res.headers.get('content-length'))) {
+                    if (res.type !== 'opaque' && shouldSniff(final, ct, res.headers.get('content-length'))) {
                         rememberSniff(final);
                         sniffHead(res, t => {
                             if (generation !== requestGeneration) return;
                             const k = sniffKind(t);
+                            if (k && MANIFEST_MIME.test(k)) rememberMediaFetch(final, k, credentials, referrerPolicy);
                             if (k === 'text/vtt') reportSubtitle(final, k); else if (k) report(final, 'fetch', k);
                         });
                     }
@@ -191,24 +217,25 @@
         try {
             const u = urlOf(url);
             if (u) {
-                report(u, 'xhr');
                 reportSubtitle(u);
-                if (!MANIFEST_RE.test(u)) {
-                    this.addEventListener('load', function onLoad() {
-                        if (generation !== requestGeneration) return;
-                        try {
-                            const ct = this.getResponseHeader('content-type');
-                            const final = this.responseURL || u;
-                            if (ct && MANIFEST_MIME.test(ct)) { report(final, 'xhr', ct); return; }
-                            if (ct && SUB_MIME.test(ct)) { reportSubtitle(final, ct); return; }
-                            if ((this.responseType === '' || this.responseType === 'text') && shouldSniff(final, ct, this.getResponseHeader('content-length'))) {
-                                rememberSniff(final);
-                                const k = sniffKind(this.responseText || '');
-                                if (k === 'text/vtt') reportSubtitle(final, k); else if (k) report(final, 'xhr', k);
-                            }
-                        } catch (_) { /* ignore */ }
-                    }, { once: true });
-                }
+                this.addEventListener('load', function onLoad() {
+                    if (generation !== requestGeneration || this.status < 200 || this.status >= 300) return;
+                    try {
+                        const ct = this.getResponseHeader('content-type');
+                        const final = this.responseURL || u;
+                        const credentials = this.withCredentials ? 'include' : 'same-origin';
+                        rememberMediaFetch(final, ct, credentials);
+                        report(final, 'xhr', ct);
+                        if (ct && MANIFEST_MIME.test(ct)) return;
+                        if (ct && SUB_MIME.test(ct)) { reportSubtitle(final, ct); return; }
+                        if ((this.responseType === '' || this.responseType === 'text') && shouldSniff(final, ct, this.getResponseHeader('content-length'))) {
+                            rememberSniff(final);
+                            const k = sniffKind(this.responseText || '');
+                            if (k && MANIFEST_MIME.test(k)) rememberMediaFetch(final, k, credentials);
+                            if (k === 'text/vtt') reportSubtitle(final, k); else if (k) report(final, 'xhr', k);
+                        }
+                    } catch (_) { /* ignore */ }
+                }, { once: true });
             }
         } catch (_) { /* never break the page */ }
         return xhrOpen.apply(this, arguments);
@@ -238,7 +265,7 @@
     const origRevokeObjectURL = OrigURL && OrigURL.revokeObjectURL;
     const rApply = Reflect.apply;
     const rConstruct = Reflect.construct;
-    const WORKER_PRELUDE = "(function(){try{\nvar B=__BASE__;var bc=new BroadcastChannel(__CH__);\nvar RE=/\\.(m3u8|mpd|vtt|srt)(\\?|#|&|\\/|$)|[?&](format|type)=(m3u8|mpd|hls|dash)\\b|mpegurl/i;\nvar MT=/mpegurl|dash\\+xml|text\\/vtt|x-subrip/i;\nvar post=function(u,ct){try{u=String(u&&u.url||u);if(RE.test(u)||(ct&&MT.test(ct)))bc.postMessage({url:new URL(u,B).href,ct:ct||''});}catch(_){}};\nif(self.fetch){var of=self.fetch;self.fetch=function(r){var u=r&&r.url||r;post(u);var p=of.apply(this,arguments);p.then(function(res){try{post(res.url||u,res.headers.get('content-type'));}catch(_){}},function(){});return p;};}\nif(self.XMLHttpRequest){var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){post(u);var x=this;x.addEventListener('load',function(){try{post(x.responseURL||u,x.getResponseHeader('content-type'));}catch(_){}});return xo.apply(this,arguments);};}\n}catch(_){}})();\n";
+    const WORKER_PRELUDE = "(function(){try{\nvar B=__BASE__;var bc=new BroadcastChannel(__CH__);\nvar RE=/\\.(m3u8|mpd|vtt|srt)(\\?|#|&|$)|[?&](format|type)=(m3u8|mpd|hls|dash)\\b|mpegurl/i;\nvar MT=/mpegurl|dash\\+xml|text\\/vtt|x-subrip/i;\nvar post=function(u,ct){try{u=String(u&&u.url||u);if(RE.test(u)||(ct&&MT.test(ct)))bc.postMessage({url:new URL(u,B).href,ct:ct||''});}catch(_){}};\nif(self.fetch){var of=self.fetch;self.fetch=function(r){var u=r&&r.url||r;var p=of.apply(this,arguments);p.then(function(res){try{if(res.ok)post(res.url||u,res.headers.get('content-type'));}catch(_){}},function(){});return p;};}\nif(self.XMLHttpRequest){var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var x=this;x.addEventListener('load',function(){try{if(x.status>=200&&x.status<300)post(x.responseURL||u,x.getResponseHeader('content-type'));}catch(_){}});return xo.apply(this,arguments);};}\n}catch(_){}})();\n";
     // Tells the page the original script was loaded, so our object URLs can be revoked.
     const WORKER_LOADED = "(function(){try{var c=new BroadcastChannel(__CH__);c.postMessage({loaded:__TOKEN__});c.close();}catch(_){}})();\n";
     const WORKER_URL_TTL_MS = 60000; // fallback revoke if the worker never reports in
@@ -453,7 +480,11 @@
             }
         }.setAttribute;
         try {
-            Object.defineProperty(window.Element.prototype, 'setAttribute', { ...setAttrDesc, value: setAttribute });
+            for (const type of [OrigMedia, OrigSource]) {
+                if (type && type.prototype.setAttribute === origSetAttribute) {
+                    Object.defineProperty(type.prototype, 'setAttribute', { ...setAttrDesc, value: setAttribute });
+                }
+            }
         } catch (_) { /* ignore */ }
     }
 
@@ -462,20 +493,22 @@
     // ------------------------------------------------------------------
     const controllers = new Map();
 
-    async function doFetch(url, method, headers, signal, credentials) {
+    async function doFetch(url, method, headers, signal) {
         const h = new OrigHeaders();
         for (const [k, v] of Object.entries(headers || {})) {
             if (!/^(range|accept|content-type)$/i.test(k)) continue;
             try { h.set(k, v); } catch (_) { /* forbidden header */ }
         }
+        const observed = mediaFetchOptions.get(absolute(url)?.split('#', 1)[0]);
+        const credentials = observed?.credentials || 'same-origin';
         return origFetch.call(window, url, {
             method: method || 'GET',
             headers: h,
             credentials,
             signal,
             cache: 'no-store',
-            redirect: 'follow',
-            referrerPolicy: 'strict-origin-when-cross-origin'
+            redirect: credentials === 'include' ? 'error' : 'follow',
+            referrerPolicy: observed?.referrerPolicy || ''
         });
     }
 
@@ -484,7 +517,7 @@
         const controller = new OrigAbortController();
         controllers.set(id, { controller, nonce: msg.nonce });
         try {
-            const res = await doFetch(url, method, headers, controller.signal, 'same-origin');
+            const res = await doFetch(url, method, headers, controller.signal);
             const outHeaders = {};
             res.headers.forEach((v, k) => { outHeaders[k] = v; });
             const buffer = (method === 'HEAD') ? new ArrayBuffer(0) : await globalThis.AethvyrReadLimitedBody(res,64 * 1024 ** 2);

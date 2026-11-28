@@ -5,6 +5,16 @@ import '../player/diagnostics.js';
 import { compactEntry, expandEntry, initSync, sanitizeHistEntry, syncPageUrl } from '../background/sync.js';
 import { PrefetchBudget, prefetchPolicy } from '../background/resource-policy.js';
 
+test('playlist detection distinguishes media segments, playlists and HTML responses', () => {
+    const { classifyStream } = globalThis.VelostreamShared;
+    const base = 'https://video.example/live.m3u8/';
+    assert.equal(classifyStream(base + '0.m4s'), null);
+    assert.equal(classifyStream(base + 'chunk-1'), null);
+    assert.equal(classifyStream(base + 'master.m3u8'), 'hls');
+    assert.equal(classifyStream(base + 'master.m3u8', 'text/html; charset=utf-8'), null);
+    assert.equal(classifyStream(base + 'stream', 'application/dash+xml'), 'dash');
+});
+
 test('account sync keeps stable page navigation and drops stream URLs and page credentials', () => {
     const signed = 'https://cdn.example/video.m3u8?token=private-token';
     const page = 'https://example.test/watch/episode-4?auth=private-token#private';
@@ -88,16 +98,18 @@ test('sync round trip merges newer positions without replacing local stream URLs
 test('diagnostics export contains numeric media metrics and omits arbitrary strings and URLs', () => {
     const report = globalThis.VelostreamDiagnostics.build({
         version: '2.7.0', userAgent: 'Mozilla/5.0 Firefox/128.1', transport: 'hls',
-        media: { width: 1920, codecs: 'avc1.640028, https://cdn.example/private?secret=1' },
-        network: { lastLatencyMs: 25.15, url: 'https://cdn.example/private' },
+        media: { width: 1920, codecs: 'avc1.640028, https://cdn.example/private?secret=1, private-token' },
+        network: { lastLatencyMs: 25.15, activeConnections: 3, cacheHitPercent: 50, url: 'https://cdn.example/private', authorization: 'Bearer secret', cookie: 'session=private' },
         errors: { shakaCode: 1001, message: 'private-token' },
         history: Array.from({ length: 80 }, () => ({ bufferSeconds: 8, url: 'https://cdn.example' }))
     });
     assert.deepEqual(report.browser, { family: 'Firefox', version: '128.1' });
     assert.deepEqual(report.media.codecs, ['avc1.640028']);
     assert.equal(report.network.lastLatencyMs, 25.2);
+    assert.equal(report.network.activeConnections, 3);
+    assert.equal(report.network.cacheHitPercent, 50);
     assert.equal(report.bufferHistory.length, 60);
-    assert.doesNotMatch(JSON.stringify(report), /cdn\.example|https?:|private-token/);
+    assert.doesNotMatch(JSON.stringify(report), /cdn\.example|https?:|private-token|Bearer|session=private/);
 });
 
 test('adaptive prefetch respects user ceilings and shares a hard budget across sessions', () => {
