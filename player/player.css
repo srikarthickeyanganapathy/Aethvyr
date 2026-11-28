@@ -56,6 +56,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; margin: 0; }
   min-width: max(44px, calc(var(--u) * 44)); padding: 0 calc(var(--u) * 14); border: 0; border-radius: 9999px; cursor: pointer;
   background: var(--fs-fill); color: var(--fs-text); font-weight: 600; transition: background 160ms, transform 240ms var(--fs-spring); white-space: nowrap;
 }
+.pillbtn[hidden] { display: none; }
 .pillbtn:hover { background: var(--fs-fill-hover); }
 .pillbtn:active { transform: scale(0.96); }
 .pillbtn svg { width: calc(var(--u) * 18); height: calc(var(--u) * 18); }
@@ -103,7 +104,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .gesture { position: absolute; inset: 0; touch-action: none; }
 .subs { position: absolute; left: 6%; right: 6%; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-align: center; z-index: 4; transition: transform 300ms var(--fs-spring); }
 .subs.subs-top { top: max(56px, 9%); bottom: auto !important; transform: none !important; }
-.subs.subs-top .cue-line { opacity: 0.92; font-size: 0.86em; }
+.subs.subs-top .cue-line { opacity: 0.92; font-size: var(--study-secondary-size,86%); }
 .root.subs-interactive .subs .cue-line { pointer-events: auto; cursor: copy; }
 .root.subs-interactive .subs .cue-line:hover { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 2px; }
 .root:not(.controls-hidden):not(.locked):not(.mini) .subs { transform: translateY(calc(-1 * var(--deck-h, 0px))); }
@@ -524,8 +525,21 @@ input[type="text"] { width: 100%; min-width: 0; }
 }
 
 .segmented [aria-selected="true"] { background: var(--control-hover); }
-.graphics-compare { display: flex; padding: var(--space-2) var(--space-3); }
-.graphics-compare .pillbtn { min-height: 44px; }
+.graphics-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.graphics-compare .pillbtn {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: max(44px, calc(var(--u) * 44));
+  height: auto;
+  padding-block: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* Studio controls are grouped by task and remain legible in embedded players. */
 .studio .pop-head { padding-block: 0 8px; }

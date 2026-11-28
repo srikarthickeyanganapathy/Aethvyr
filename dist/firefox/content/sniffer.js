@@ -22,11 +22,14 @@
     const TAG_FROM_PAGE = 'velostream-interceptor';
     const TAG_TO_PAGE = 'velostream-sniffer';
     const frameOrigin = window.origin;
+    const playerPage = api.runtime.getURL('player/player.html');
+    const extensionOrigin = api.runtime.getURL('').replace(/\/$/, '');
     const bridgeNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     const postToPage = message => {
         if (frameOrigin !== 'null') window.postMessage({ source: TAG_TO_PAGE, ...message }, frameOrigin);
     };
     const PROXY_TIMEOUT_MS = 55000;
+    const arrayBufferLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength').get;
 
     let contextValid = true;
     function send(message) {
@@ -339,17 +342,20 @@
         pendingFetches.set(id, { nonce, complete(result) {
             pendingFetches.delete(id);
             clearTimeout(timer);
-            if (result.ok && (!(result.buffer instanceof ArrayBuffer) || result.buffer.byteLength > 64 * 1024 * 1024 ||
-                !Number.isInteger(result.status) || result.status < 100 || result.status > 599 ||
-                typeof result.url !== 'string' || !/^https?:\/\//i.test(result.url))) {
-                sendResponse({ ok: false, status: 0, error: 'Invalid media response.' });
-                return;
-            }
             if (!result.ok) {
                 sendResponse({ ok: false, status: result.status || 0, error: result.error || 'Page fetch failed', aborted: !!result.aborted });
                 return;
             }
+            let bytes = -1;
+            try { bytes = arrayBufferLength.call(result.buffer); } catch (_) { /* invalid buffer */ }
+            if (bytes < 0 || bytes > 64 * 1024 * 1024 || !Number.isInteger(result.status) || result.status < 100 || result.status > 599 ||
+                typeof result.url !== 'string' || !/^https?:\/\//i.test(result.url)) {
+                sendResponse({ ok: false, status: 0, error: 'Invalid media response.' });
+                return;
+            }
             try {
+                // In Firefox the main-world buffer can belong to a different JavaScript realm.
+                const buffer = result.buffer instanceof ArrayBuffer ? result.buffer : structuredClone(result.buffer);
                 sendResponse({
                     ok: true,
                     status: result.status,
@@ -357,7 +363,7 @@
                         /^(content-(type|length|range)|accept-ranges|retry-after|etag|last-modified)$/i.test(name) &&
                         typeof value === 'string' && value.length <= 1024)),
                     url: result.url,
-                    data: S.packBinary(result.buffer)
+                    data: S.packBinary(buffer)
                 });
             } catch (err) {
                 sendResponse({ ok: false, status: 0, error: `Encode failed: ${err.message}` });
@@ -502,13 +508,13 @@
         collectMedia(document, []).forEach(suspendElement);
     }
 
-    function restoreMedia(resume = true) {
+    function restoreMedia(resume = true, except = null) {
         if (!suspended) return;
         document.removeEventListener('play', onNativePlay, true);
         for (const [el, state] of suspended) {
             try {
                 el.muted = state.muted;
-                if (resume && state.playing && el.isConnected) el.play()?.catch(() => { });
+                if (resume && el !== except && state.playing && el.isConnected) el.play()?.catch(() => { });
             } catch (_) { /* detached */ }
         }
         suspended = null;
@@ -809,8 +815,36 @@
         scheduleSync();
     }
 
-    function unmountPlayer() {
+    let resumeSitePlayback = null;
+
+    function playSiteVideo(video) {
+        video.play().catch(error => {
+            if (error.name !== 'NotAllowedError' || mount.frame || nativeMode?.video !== video || !video.isConnected || !video.paused) return;
+            resumeSitePlayback?.();
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Resume website video';
+            button.style.cssText = 'all:initial;position:fixed;inset:auto auto 16px 50%;transform:translateX(-50%);z-index:2147483647;max-width:90vw;box-sizing:border-box;padding:12px 18px;min-height:44px;border-radius:24px;background:#183b50;color:white;font:600 16px system-ui;text-align:center;cursor:pointer';
+            const remove = () => {
+                button.remove();
+                video.removeEventListener('playing', remove);
+                window.removeEventListener('pagehide', remove);
+                resumeSitePlayback = null;
+            };
+            button.addEventListener('click', () => {
+                remove();
+                video.play().catch(() => { /* Leave the website controls available. */ });
+            }, { once: true });
+            video.addEventListener('playing', remove, { once: true });
+            window.addEventListener('pagehide', remove, { once: true });
+            resumeSitePlayback = remove;
+            document.documentElement.appendChild(button);
+        });
+    }
+
+    function unmountPlayer(useSiteVideo = false) {
         if (!mount.frame) return;
+        const siteVideo = useSiteVideo && mount.video;
         if (mount.ro) mount.ro.disconnect();
         clearInterval(mount.timer);
         if (mount.raf) cancelAnimationFrame(mount.raf);
@@ -823,19 +857,22 @@
         lockPage(false);
         mount.frame.remove();
         unhideVideo();
-        restoreMedia();
+        restoreMedia(true, siteVideo);
         Object.assign(mount, {
             frame: null, session: null, video: null, mode: null, prevMode: null, ro: null, rect: null, timer: null,
             float: null, raf: 0, lostAt: 0, fix: { ax: 0, ay: 0, sx: 1, sy: 1 }, lastCss: '', dragStart: null
         });
+        if (siteVideo?.isConnected && setNativeMode('light', siteVideo) && siteVideo.paused) {
+            playSiteVideo(siteVideo);
+        }
     }
 
     function onLayoutMessage(e) {
         const d = e.data;
-        if (e.origin !== api.runtime.getURL('').replace(/\/$/, '') || !mount.frame || e.source !== mount.frame.contentWindow || !d || d.__velostream !== 'layout' || d.session !== mount.session) return;
+        if (!mount.frame || e.origin !== extensionOrigin || e.source !== mount.frame.contentWindow || !d || d.__velostream !== 'layout' || d.session !== mount.session) return;
         switch (d.cmd) {
             case 'close':
-                unmountPlayer();
+                unmountPlayer(d.useSiteVideo === true);
                 break;
             case 'mini':
                 setMode('mini', { ratio: d.ratio });
@@ -882,8 +919,7 @@
 
     function mountPlayer(message) {
         endCinema();
-        const base = api.runtime.getURL('player/player.html');
-        if (typeof message.url !== 'string' || !message.url.startsWith(base)) return { ok: false, error: 'Bad player URL' };
+        if (typeof message.url !== 'string' || !message.url.startsWith(playerPage + '?')) return { ok: false, error: 'Bad player URL' };
         if (mount.frame) unmountPlayer();
         const video = message.forcePage ? null : pickVideo(allVideos(), message.streamUrl);
         if (!video && !IS_TOP && !message.allowPageInFrame) return { ok: false, reason: 'no-video' };
@@ -903,13 +939,17 @@
         frame.src = url.href;
         frame.title = 'Aethvyr player';
         // `allow` covers fullscreen; adding `allowfullscreen` too only triggers a console warning.
-        frame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write; translator; on-device-speech-recognition');
+        const features = ['autoplay', 'fullscreen', 'picture-in-picture', 'encrypted-media', 'clipboard-write'];
+        const supported = document.featurePolicy?.features?.() || [];
+        for (const feature of ['translator', 'on-device-speech-recognition']) {
+            if (supported.includes(feature)) features.push(feature);
+        }
+        frame.setAttribute('allow', features.join('; '));
         mount.frame = frame;
         mount.session = message.sessionId;
         // Styled before insertion (no flash), then parented to <html> once and for all: modes
         // below only restyle it. Inserted before positioning so placeFixed() can measure it.
         setFrameStyle('position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden;');
-        frame.addEventListener('load', () => { try { frame.focus(); } catch (_) { /* ignore */ } }, { once: true });
         document.documentElement.appendChild(frame);
         if (video) {
             mount.mode = 'inline';
@@ -943,7 +983,7 @@
 
     function mountLocalOverlay(files) {
         const sessionId = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
-        const url = api.runtime.getURL(`player/player.html?local=1&session=${sessionId}`);
+        const url = `${playerPage}?local=1&session=${sessionId}`;
         const result = mountPlayer({ sessionId, url, forcePage: true });
         if (result.ok && files?.length) {
             const frame = mount.frame;
@@ -1172,6 +1212,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
     // ------------------------------------------------------------------
     let nativeMode = null;
     function restoreNativeMode() {
+        resumeSitePlayback?.();
         if (!nativeMode) return;
         const { video, rate, volume, muted, filter, priority, applied } = nativeMode;
         nativeMode = null;
@@ -1199,10 +1240,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
         event.preventDefault();
         event.stopImmediatePropagation();
     }
-    function setNativeMode(mode) {
+    function setNativeMode(mode, targetVideo) {
         restoreNativeMode();
         if (mode === 'original') return true;
-        const video = pickVideo(allVideos(), null);
+        const video = targetVideo || pickVideo(allVideos(), null);
         if (!video || mount.frame || suspended || !['light','enhance'].includes(mode)) return false;
         nativeMode = { video, mode, rate: video.playbackRate, muted: video.muted, volume: video.volume,
             filter: video.style.filter, priority: video.style.getPropertyPriority('filter') };
@@ -1322,7 +1363,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
                 sendResponse(mountPlayer(message));
                 return false;
             case 'UNMOUNT_PLAYER':
-                if (!message.sessionId || message.sessionId === mount.session) unmountPlayer();
+                if (!message.sessionId || message.sessionId === mount.session) unmountPlayer(message.useSiteVideo === true);
                 return false;
             case 'STREAMS_AVAILABLE':
                 badge.state = {

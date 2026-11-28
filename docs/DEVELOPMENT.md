@@ -19,6 +19,7 @@ npm run build
 | `npm run lint` | ESLint over all sources (must pass with zero warnings before a PR) |
 | `python scripts/validate-packages.py` | Verifies both release archives against their builds after packaging |
 | `npm run package` | Zips each built target into `dist/aethvyr-<browser>-<version>.zip` |
+| `npm run package -- --target=firefox` | Zips the Firefox build alone |
 | `npm test` | Runs the Node regression suite |
 
 ### What the build does
@@ -147,8 +148,8 @@ The runner creates fresh profiles and adds fixed test probes to temporary packag
 
 ### Every release
 
-1. Update `version` in `package.json` (the build copies it into the manifests) and
-   [CHANGELOG.md](../CHANGELOG.md).
+1. Update `version` in `package.json`, `package-lock.json`, and `manifest.json`.
+   Add the release notes to [CHANGELOG.md](../CHANGELOG.md).
 2. `npm ci && npm run lint && npm run build && npm run package`.
 3. Run the [testing checks](#testing).
 4. Tag: `git tag v<version> && git push --tags`.

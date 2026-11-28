@@ -11,8 +11,8 @@ function database() {
         const request = indexedDB.open('VelostreamDownloads', 2);
         request.onupgradeneeded = event => {
             if (event.oldVersion < 1) {
-            request.result.createObjectStore('jobs', { keyPath: 'id' });
-            request.result.createObjectStore('chunks', { keyPath: ['streamId', 'segmentIndex'] });
+                request.result.createObjectStore('jobs', { keyPath: 'id' });
+                request.result.createObjectStore('chunks', { keyPath: ['streamId', 'segmentIndex'] });
             }
             const totals = request.result.createObjectStore('usage');
             let used = 0;

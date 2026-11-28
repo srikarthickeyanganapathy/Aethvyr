@@ -26,7 +26,7 @@ import { checkpoint, downloadStore, validateExportRange } from './download-store
 import { queueEdit, changeStats } from './watch-library.js';
 import { cacheShareMB, NetworkBudget, PrefetchBudget } from './resource-policy.js';
 import { ABRController } from './abr-controller.js';
-import { parsePlaylist, ivForSegment, decryptAes128 } from './hls-parser.js';
+import { isPlaylist, parsePlaylist, ivForSegment, decryptAes128 } from './hls-parser.js';
 import { initSync } from './sync.js';
 
 const S = globalThis.VelostreamShared;
@@ -623,6 +623,10 @@ function makeTransport(tabId, getStream, authorized = true) {
         const directOptions = { ...opts, headers: { ...opts.headers } };
         if (capture && Date.now() - capture.at < CAPTURE_TTL) Object.assign(directOptions.headers, capture.headers);
         const pageHeaders = Object.fromEntries(Object.entries(opts.headers || {}).filter(([name]) => /^(range|accept|content-type)$/i.test(name)));
+        const accessRefused = status => [401, 403, 407, 410, 451].includes(status);
+        const expectsPlaylist = stream?.type === 'hls' && opts.kind === 'manifest' && opts.method === 'GET';
+        const invalidPlaylist = response => expectsPlaylist && response?.status >= 200 && response.status < 300
+            && !isPlaylist(new TextDecoder().decode(response.data?.slice(0, 1024)));
         let host = '';
         try { host = new URL(url).host; } catch (_) { /* opaque */ }
 
@@ -645,16 +649,17 @@ function makeTransport(tabId, getStream, authorized = true) {
                 if (err.name === 'AbortError') throw err;
                 directErr = err;
             }
-            if (direct && (direct.status < 400 || ![401, 403, 407, 451].includes(direct.status))) return direct;
-            // Refused or blocked outside the page: retry inside it.
+            const directInvalid = invalidPlaylist(direct);
+            if (direct && !directInvalid && !accessRefused(direct.status)) return direct;
+            // Some servers return a successful response with a substitute body outside the page.
             try {
                 const res = await viaPage();
-                if (res.status < 400) {
+                if (res.status < 400 && !invalidPlaylist(res)) {
                     pageOnlyHosts.delete(host);
                     pageOnlyHosts.set(host, Date.now() + 5 * 60 * 1000);
                     if (pageOnlyHosts.size > 100) pageOnlyHosts.delete(pageOnlyHosts.keys().next().value);
                 }
-                return res;
+                return directInvalid && res.status >= 400 ? direct : res;
             } catch (err) {
                 if (err.name === 'AbortError') throw err;
                 if (direct) return direct;
@@ -663,12 +668,24 @@ function makeTransport(tabId, getStream, authorized = true) {
                 throw err;
             }
         }
+        let pageResponse;
         try {
-            return await viaPage();
+            pageResponse = await viaPage();
         } catch (err) {
             if (err.name === 'AbortError' || !err.proxyUnavailable) throw err;
-            return directFetch(url, opts); // frame gone: last resort
+            return directFetch(url, directOptions); // frame gone: last resort
         }
+        if (accessRefused(pageResponse.status) || invalidPlaylist(pageResponse)) {
+            // A prior success through the page is only a preference. Individual playlists on
+            // the same CDN can require different request contexts.
+            try {
+                const direct = await directFetch(url, directOptions);
+                if (direct.status >= 200 && direct.status < 300 && !invalidPlaylist(direct)) return direct;
+            } catch (err) {
+                if (err.name === 'AbortError') throw err;
+            }
+        }
+        return pageResponse;
     }, opts.speculative === true);
 }
 
@@ -767,7 +784,7 @@ try {
 }
 
 api.webRequest.onHeadersReceived.addListener((details) => {
-    if (details.tabId < 0 || details.statusCode >= 400) return;
+    if (details.tabId < 0 || details.statusCode < 200 || details.statusCode >= 300) return;
     const ct = ((details.responseHeaders || []).find(h => h.name.toLowerCase() === 'content-type') || {}).value || '';
     if (/text\/vtt|x-subrip/i.test(ct) && !/(seg|segment|chunk|frag)[-_]?\d+/i.test(details.url)) {
         addSubtitle(details.tabId, details.frameId, details.documentUrl || details.initiator || '', { url: details.url, mime: ct, method: 'network' });
@@ -1011,6 +1028,8 @@ class Session {
         return {
             ...d,
             bandwidth: this.abr.estimate,
+            activeConnections: networkBudget.active,
+            cacheHitPercent: d.cacheHits + d.cacheMisses ? 100 * d.cacheHits / (d.cacheHits + d.cacheMisses) : null,
             cacheBytes: this.buffer.currentSize,
             cacheCapBytes: this.buffer.capBytes,
             cachedSegments: this.buffer.keys.size,
@@ -1049,7 +1068,7 @@ class Session {
     }
 }
 
-async function endSession(session, { clearCache = true, restoreMedia = true } = {}) {
+async function endSession(session, { clearCache = true, restoreMedia = true, useSiteVideo = false } = {}) {
     if (!sessions.has(session.id)) return;
     session.closing = true;
     if (watchStatsEnabled && !session.privateTab && session.statSeconds > 0) {
@@ -1075,7 +1094,7 @@ async function endSession(session, { clearCache = true, restoreMedia = true } = 
         persistTab(session.tabId);
     }
     // Remove the player iframe if it is still mounted (closed from the popup, tab navigation...).
-    api.tabs.sendMessage(session.tabId, { action: 'UNMOUNT_PLAYER', sessionId: session.id }).catch(() => { });
+    api.tabs.sendMessage(session.tabId, { action: 'UNMOUNT_PLAYER', sessionId: session.id, useSiteVideo }).catch(() => { });
     if (restoreMedia) api.tabs.sendMessage(session.tabId, { action: 'RESTORE_MEDIA' }).catch(() => { });
     try { session.port && session.port.disconnect(); } catch (_) { /* already closed */ }
     if (tabs.has(session.tabId)) notifyFrames(session.tabId);
@@ -1679,9 +1698,10 @@ api.runtime.onConnect.addListener((port) => {
                 try {
                     const want = new URL(msg.url);
                     for (const s of tab.streams.values()) {
-                        if (s.url === msg.url || s.isAd) continue;
+                        if (s.url === msg.url || s.isAd || s.id === tab.staleStreamId || s.type !== session.stream.type ||
+                            s.frameId !== session.stream.frameId || s.frameUrl !== session.stream.frameUrl) continue;
                         const u = new URL(s.url);
-                        if (u.host !== want.host || u.pathname !== want.pathname) continue;
+                        if (u.origin !== want.origin || u.pathname !== want.pathname) continue;
                         if (!fresh || s.detectedAt > fresh.detectedAt) fresh = s;
                     }
                 } catch (_) { /* opaque URL */ }
@@ -1746,7 +1766,7 @@ api.runtime.onConnect.addListener((port) => {
                 }
                 break;
             case 'CLOSE':
-                endSession(session, { clearCache: true, restoreMedia: true });
+                endSession(session, { clearCache: true, restoreMedia: true, useSiteVideo: msg.useSiteVideo === true });
                 break;
             case 'HEARTBEAT':
             default:
