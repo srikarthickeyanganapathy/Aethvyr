@@ -9,15 +9,12 @@
 
 *Experience the unseen.*
 
-**A privacy-first video player for the web with adaptive buffering, optional GPU enhancement, and a personal library.**
+Play a stream from a website or open a video from your computer. Resume where you left off, search the subtitles, and adjust picture and sound in the same player.
 
-![Manifest V3](https://img.shields.io/badge/manifest-v3-4c8bf5)
-![Chrome 111+](https://img.shields.io/badge/Chrome%20%2F%20Edge%20%2F%20Kiwi-111%2B-34a853)
-![Firefox 128+](https://img.shields.io/badge/Firefox%20%2B%20Android-128%2B-ff7139)
-![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+[![Download Aethvyr](https://img.shields.io/badge/Download-GitHub%20Releases-4356bf?style=for-the-badge)](https://github.com/srikarthickeyanganapathy/Aethvyr/releases)
+[![Release downloads](https://img.shields.io/github/downloads/srikarthickeyanganapathy/Aethvyr/total)](https://github.com/srikarthickeyanganapathy/Aethvyr/releases)
 
-[Features](#features) · [Install](#install) · [Usage](#usage) · [Docs](#documentation) ·
-[Build from source](#build-from-source) · [Security assessment](docs/PHASE3.md) · [Architecture report](docs/PHASE2.md) · [Phase 1 brand report](docs/PHASE1.md) · [Foundation audit](docs/FOUNDATION.md) · [Roadmap](docs/ROADMAP.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
+[Installation](#install) · [First playback](#usage) · [Features](#features) · [Build from source](#build-from-source) · [Documentation](#documentation) · [Privacy](PRIVACY.md)
 
 </div>
 
@@ -82,19 +79,17 @@ The full tour is in **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)**.
 
 ## Install
 
-The versions below are manifest targets. Desktop verification covers playback and in-place upgrades on Edge 158 and upgrade and private-history checks on Firefox 160. Android and the minimum-version targets still need device testing.
+Open **Assets** on the release for your version. For the first release, choose **v2.10.4**. The browser packages have `aethvyr` in their filenames. GitHub’s *Source code* archives are for building the project yourself. [Browse releases](https://github.com/srikarthickeyanganapathy/Aethvyr/releases)
 
-| Browser | How |
-|---------|-----|
-| Chrome, Edge, Brave, Kiwi (Chromium 111+) | Chrome Web Store *(link added on release)*, or load `dist/chrome` unpacked (see below) |
-| Firefox desktop and Firefox for Android 128+ | addons.mozilla.org *(link added on release)*, or load `dist/firefox` as a temporary add-on |
+| Browser | File to choose | How to install |
+| --- | --- | --- |
+| Chrome, Brave or Edge on desktop | `aethvyr-chrome-2.10.4.zip` | Extract the ZIP into a folder you can keep. Open the browser’s extensions page, enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. |
+| Firefox on desktop | Mozilla-signed `aethvyr-firefox.xpi`, when offered | Open `about:addons`, click the gear icon, select **Install Add-on From File**, and choose the downloaded XPI. |
+| Firefox on desktop, temporary test | `aethvyr-firefox-2.10.4.zip` | Extract the ZIP. In `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select the extracted `manifest.json`. The temporary installation lasts until Firefox restarts. |
 
-**Load unpacked (Chromium):** `chrome://extensions` → enable *Developer mode* → *Load unpacked* →
-choose `dist/chrome`. After rebuilding, click **Reload** on the extension and refresh the video tab.
+**Firefox for Android.** The extension targets Firefox 128 and later. For a signed XPI, follow Mozilla’s Android installation steps. Playback on the reported Anikoto stream still needs verification on a device. [Mozilla’s installation guide](https://extensionworkshop.com/documentation/publish/install-self-distributed/)
 
-**Temporary add-on (Firefox):** `about:debugging#/runtime/this-firefox` → *Load Temporary Add-on…*
-→ choose `dist/firefox/manifest.json`. Firefox asks you to grant site access for MV3 add-ons: use
-**Allow access to websites** in the Aethvyr popup.
+**After installing**, open the Aethvyr popup and choose **Allow access to websites** if prompted. Refresh any video tab that was already open. For a GitHub-distributed copy, check Releases for newer builds. If you replace an unpacked Chrome build, click **Reload** on the extensions page and refresh the video tab.
 
 ## Usage
 
@@ -128,7 +123,8 @@ npm ci               # install the locked dependencies
 npm run build        # dist/chrome and dist/firefox
 npm run lint         # ESLint
 npm test             # regression suite
-npm run package -- --target=firefox  # Firefox ZIP for testing alongside unpacked Chrome
+npm run package      # create versioned Chrome and Firefox ZIPs for each build
+python scripts/validate-packages.py  # verify both ZIPs against the unpacked builds
 ```
 
 Other scripts: `npm run build:chrome`, `npm run build:firefox`, `npm run watch` (rebuild on save).
