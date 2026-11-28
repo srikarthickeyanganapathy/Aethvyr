@@ -24,11 +24,14 @@ function decodeEntities(s) {
 function parseAss(text) {
     const cues = [];
     let fields = null;
+    let events = false;
     for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
         const line = raw.trim();
-        if (/^Format:/i.test(line) && !fields) {
+        if (/^\[[^\]]+\]$/.test(line)) { events = /^\[Events\]$/i.test(line); continue; }
+        if (!events) continue;
+        if (/^Format:/i.test(line)) {
             const f = line.slice(7).split(',').map(x => x.trim().toLowerCase());
-            if (f.includes('text')) fields = f;
+            if (f.at(-1) === 'text' && f.includes('start') && f.includes('end')) fields = f;
             continue;
         }
         if (!/^Dialogue:/i.test(line)) continue;
@@ -46,7 +49,7 @@ function parseAss(text) {
             .split('\n').map(l => l.replace(/^[ \t]+|[ \t]+$/g, '')).join('\n');
         const start = parseTimestamp(val('start'));
         const end = parseTimestamp(val('end'));
-        if (Number.isFinite(start) && Number.isFinite(end) && body.trim()) cues.push({ start, end, text: body.trim() });
+        if (Number.isFinite(start) && Number.isFinite(end) && end > start && body.trim()) cues.push({ start, end, text: body.trim() });
     }
     return cues.sort((x, y) => x.start - y.start);
 }

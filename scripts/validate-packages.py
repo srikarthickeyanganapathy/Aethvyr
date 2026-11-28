@@ -1,4 +1,5 @@
 """Check each release ZIP against its unpacked build and target-specific manifest."""
+import argparse
 import json
 from pathlib import Path
 from zipfile import ZipFile
@@ -34,6 +35,9 @@ def validate(target, version):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=("chrome", "firefox"))
+    args = parser.parse_args()
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-    for target in ("chrome", "firefox"):
+    for target in (args.target,) if args.target else ("chrome", "firefox"):
         validate(target, version)

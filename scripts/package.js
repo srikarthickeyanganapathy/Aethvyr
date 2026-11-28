@@ -1,6 +1,7 @@
 /**
  * Aethvyr - Package built extensions into store-ready zip files.
  *   npm run build && npm run package
+ *   npm run build:firefox && npm run package -- --target=firefox
  * Produces dist/aethvyr-chrome-<version>.zip and dist/aethvyr-firefox-<version>.zip
  * (the Firefox zip doubles as an .xpi for signing on addons.mozilla.org).
  */
@@ -28,12 +29,18 @@ function zipDir(srcDir, outFile) {
 }
 
 async function main() {
-    const targets = ['chrome', 'firefox'].map(target => {
+    const supportedTargets = ['chrome', 'firefox'];
+    const [option, ...extra] = process.argv.slice(2);
+    const requestedTarget = option?.match(/^--target=(chrome|firefox)$/)?.[1];
+    if (extra.length || (option && !requestedTarget)) {
+        throw new Error('Use --target=chrome or --target=firefox, or omit the option to package both.');
+    }
+    const targets = (requestedTarget ? [requestedTarget] : supportedTargets).map(target => {
         const dir = path.join(DIST, target);
         const manifestPath = path.join(dir, 'manifest.json');
-        if (!fs.existsSync(manifestPath)) throw new Error('Missing ' + target + ' build. Run npm run build.');
+        if (!fs.existsSync(manifestPath)) throw new Error(`Missing ${target} build. Run npm run build:${target}.`);
         const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        if (manifest.version !== version) throw new Error('Build version mismatch for ' + target + '. Run npm run build.');
+        if (manifest.version !== version) throw new Error(`Build version mismatch for ${target}. Run npm run build:${target}.`);
         return { target, dir };
     });
     for (const { target, dir } of targets) {

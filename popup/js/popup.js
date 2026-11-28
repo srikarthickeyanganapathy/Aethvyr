@@ -491,11 +491,11 @@
         });
     }
 
-    // Firefox MV3 makes <all_urls> opt-in.
+    const websiteAccess = { origins: api.runtime.getManifest().host_permissions };
     async function checkPermissions() {
-        if (!api.permissions || !api.permissions.contains) return;
+        if (!api.permissions?.contains) return;
         try {
-            $('permission-banner').hidden = await api.permissions.contains({ origins: ['<all_urls>'] });
+            $('permission-banner').hidden = await api.permissions.contains(websiteAccess);
         } catch (_) { /* unsupported */ }
     }
 
@@ -629,12 +629,15 @@
             announce('All settings reset');
         });
         $('grant-permission').addEventListener('click', async () => {
-            const ok = await api.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
-            if (ok) {
-                $('permission-banner').hidden = true;
-                showMessage('Access granted. Reload the page with the video.', true);
-            } else {
-                showMessage('Access was not granted. Aethvyr cannot detect videos without it.');
+            try {
+                const granted = await api.permissions.request(websiteAccess);
+                await checkPermissions();
+                showMessage(granted ? 'Access granted. Reload the page with the video.' : 'Website access was declined.', granted);
+            } catch (_) {
+                await checkPermissions();
+                if (!$('permission-banner').hidden) {
+                    showMessage('Open Aethvyr’s permissions in your browser’s add-on settings and enable website access there.');
+                }
             }
         });
         $('rescan-btn').addEventListener('click', async () => {

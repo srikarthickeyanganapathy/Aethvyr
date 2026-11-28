@@ -77,3 +77,7 @@ player explains it) and cannot play or save them. This is by design and will not
 
 Popup → Settings → **Reset all settings**, or remove and reinstall the extension. Clearing site data does not
 reset Aethvyr; its settings live in the extension's own storage.
+
+## Aethvyr Insight
+
+Enable Stats for nerds to see measured browser frame counters, cache use, retry counts and the throughput estimate. Studio → Tools saves a local diagnostics JSON. Review the report before sharing it. If playback fails, Retry with basic playback reloads at the current position with GPU enhancement, picture filters and ambient lighting disabled for the session. Use Play with website video where available to restore the site player, or Studio → Buffer to purge cached media before retrying.
