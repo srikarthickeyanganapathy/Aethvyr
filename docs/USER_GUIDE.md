@@ -372,3 +372,7 @@ See the [player and Studio experience guide](PHASE5-EXPERIENCE.md) for playback 
 
 
 For library shelves, season and episode corrections, queue restoration and optional artwork, see the [personal library guide](PHASE8-LIBRARY.md).
+
+See the [Vault guide](PHASE9-VAULT.md) for supported export formats, retry behavior, subtitle sidecars and storage limits.
+
+See the [Whisper guide](PHASE10-WHISPER.md) for subtitle study controls, dictionary consent, and installed-model requirements.

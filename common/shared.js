@@ -339,8 +339,8 @@
 
     const MANIFEST_MIME = /mpegurl|dash\+xml|vnd\.apple\.mpegurl/i;
     // .m3u8/.mpd anywhere in the path or query, plus common format/mime query hints.
-    const HLS_RE = /\.m3u8(\?|#|&|\/|$)|[?&](format|type|ext|output)=(m3u8|hls)\b|[?&]mime(type)?=(application|audio)(%2f|\/)(x-mpegurl|vnd\.apple\.mpegurl|mpegurl)/i;
-    const DASH_RE = /\.mpd(\?|#|&|\/|$)|[?&](format|type|ext|output)=(mpd|dash)\b|[?&]mime(type)?=application(%2f|\/)dash(%2b|\+)xml/i;
+    const HLS_RE = /\.m3u8(\?|#|&|$)|[?&](format|type|ext|output)=(m3u8|hls)\b|[?&]mime(type)?=(application|audio)(%2f|\/)(x-mpegurl|vnd\.apple\.mpegurl|mpegurl)/i;
+    const DASH_RE = /\.mpd(\?|#|&|$)|[?&](format|type|ext|output)=(mpd|dash)\b|[?&]mime(type)?=application(%2f|\/)dash(%2b|\+)xml/i;
     const SEGMENT_RE = /\.(ts|m4s|m4f|cmfv|cmfa|aac|vtt|webvtt|key|jpe?g|png|js|css)$/i;
     const PROGRESSIVE_RE = /\.(mp4|m4v|webm|mkv|mov|ogv)(\?|#|$)/i;
     const AD_RE = /(^|[/._-])(ads?|adserver|adservice|advert|preroll|midroll|vast|vmap|ima3?|imasdk|doubleclick|googlesyndication|freewheel|springserve|spotx)([/._?-]|$)/i;
@@ -349,6 +349,7 @@
     function classifyStream(url, mime) {
         if (!url || typeof url !== 'string' || url.startsWith('blob:') || url.startsWith('data:')) return null;
         if (mime) {
+            if (/^(?:text\/html|application\/(?:json|xhtml\+xml))\b/i.test(mime)) return null;
             // application/x-mpegurl, application/vnd.apple.mpegurl, audio/mpegurl, audio/x-mpegurl
             if (/mpegurl/i.test(mime)) return 'hls';
             if (/dash\+xml|vnd\.mpeg\.dash\.mpd/i.test(mime)) return 'dash';

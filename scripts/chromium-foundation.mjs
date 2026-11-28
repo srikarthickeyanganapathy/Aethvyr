@@ -16,13 +16,35 @@ const extension = path.join(work, 'extension');
 const profile = path.join(work, 'profile');
 const video = await readFile('scripts/fixtures/seek-video.mp4');
 let mediaBytes = 0;
+let deniedPlayback = false;
 const server = createServer(async (req, res) => {
+    if (req.url === '/deny-playback') {
+        deniedPlayback = true;
+        return res.writeHead(204).end();
+    }
+    if (req.url === '/denied.m3u8') {
+        return res.writeHead(deniedPlayback ? 403 : 200, {'Content-Type':'application/vnd.apple.mpegurl'}).end('#EXTM3U\n');
+    }
+    if (req.url === '/invalid.m3u8') {
+        return res.writeHead(200, {'Content-Type':'application/vnd.apple.mpegurl'}).end('invalid playlist');
+    }
+    if (req.url === '/vault-corrupt.mp4') {
+        return res.writeHead(200, {'Content-Type':'text/html'}).end('<html>invalid media response</html>');
+    }
     if (req.url.startsWith('/phase3/')) {
         const name = req.url.slice('/phase3/'.length);
         console.log('Fixture read', name, 'credential present:', !!req.headers.authorization);
         const parts = ['s0.m4s','s1.m4s','s2.m4s'];
-        if (name === 'index.m3u8' || name === 'index.mpd') {
-            if (req.headers.authorization !== 'Bearer local-fixture') return res.writeHead(401).end();
+        if (name === 'index.m3u8' || name === 'index.mpd' || name === 'page-context.m3u8' || name === 'direct-context.m3u8') {
+            if (name === 'page-context.m3u8') {
+                if (!req.headers.cookie?.includes('playback=fixture')) {
+                    return res.writeHead(200, {'Content-Type':'application/vnd.apple.mpegurl'}).end('substitute body');
+                }
+            } else if (name === 'direct-context.m3u8') {
+                if (req.headers.cookie?.includes('playback=fixture')) return res.writeHead(403).end();
+            } else if (req.headers.authorization !== 'Bearer local-fixture') {
+                return res.writeHead(401).end();
+            }
             if (name.endsWith('.m3u8')) return res.writeHead(200, {'Content-Type':'application/vnd.apple.mpegurl'}).end(
                 '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:4\n#EXT-X-MAP:URI="init.mp4"\n' +
                 parts.map(part => '#EXTINF:4,\n' + part + '\n').join('') + '#EXT-X-ENDLIST\n');
@@ -166,12 +188,14 @@ async function benchmarkVideo(evaluate, session, selector) {
 }
 
 try {
-    execFileSync('python', ['-m', 'zipfile', '-e', baseline, extension]);
+    const currentOnly = baseline === '--current';
+    if (currentOnly) await cp('dist/chrome', extension, { recursive: true });
+    else execFileSync('python', ['-m', 'zipfile', '-e', baseline, extension]);
     let identity;
     await launch(async browser => {
         identity = browser.base;
         const session = await browser.page(identity + '/popup/library.html');
-        assert.equal(await browser.evaluate(session, 'chrome.runtime.getManifest().short_name'), 'Velostream');
+        assert.equal(await browser.evaluate(session, 'chrome.runtime.getManifest().short_name'), currentOnly ? 'Aethvyr' : 'Velostream');
         await browser.evaluate(session, `(async () => {
             await chrome.storage.local.set(${JSON.stringify(storageFixture)});
             const handle = await (await navigator.storage.getDirectory()).getFileHandle('resume.mp4',{create:true});
@@ -194,7 +218,7 @@ try {
             return row.time===9 && (await row.handle.getFile()).name==='resume.mp4' &&
                 new Uint8Array((await downloadStore.read('fixture','seg:0')).data)[0]===42;
         })()`), true);
-        console.log('Upgrade preserved real file handle, bookmark, collection, position and download bytes.');
+        console.log(currentOnly ? 'Browser restart preserved local data.' : 'Upgrade preserved real file handle, bookmark, collection, position and download bytes.');
         if (process.argv.includes('--organizer')) await verifyLibrary({browser,library,site,until,screenshot});
         if (process.argv.includes('--library')) {
             await verifyLibrary({browser,library,site,until,screenshot});
@@ -213,9 +237,9 @@ try {
             const vaultPage = await attach(batchTab.targetId);
             await until(()=>evaluate(vaultPage,'!!document.querySelector("[data-resume]")'),'standalone Vault export');
             await evaluate(vaultPage,'document.querySelector("[data-resume]").click()');
-            await until(()=>evaluate(vaultPage,'document.querySelector("[data-pause]").disabled === false'),'active transfer');
+            await until(()=>evaluate(vaultPage,'document.querySelector("[data-pause]")?.disabled === false'),'active transfer');
             await evaluate(vaultPage,'document.querySelector("[data-pause]").click()');
-            await until(()=>evaluate(vaultPage,'!document.querySelector("[data-resume]").disabled'),'paused transfer');
+            await until(()=>evaluate(vaultPage,'document.querySelector("[data-resume]")?.disabled === false'),'paused transfer');
             await evaluate(vaultPage,'document.querySelector("[data-resume]").click()');
             await until(()=>evaluate(vaultPage,"location.search.includes('id=phase4-second')"),'second selected export started');
             await until(()=>evaluate(vaultPage,'document.querySelector("[role=status]")?.textContent.includes("Saved")'),'saved export');
@@ -237,7 +261,20 @@ try {
         }
         const guide = await page(base + '/popup/guide.html');
         await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, guide);
-        if (process.argv.includes('--capture')) await screenshot(browser, guide, 'feature-guide.png');
+        if (process.argv.includes('--capture')) {
+            await screenshot(browser, guide, 'feature-guide.png');
+            const promo = await readFile('assets/brand/promo.svg','utf8');
+            const png = await evaluate(guide,`(async()=>{
+                const img=new Image();
+                img.src='data:image/svg+xml;base64,'+${JSON.stringify(Buffer.from(promo).toString('base64'))};
+                await img.decode();
+                const canvas=document.createElement('canvas');
+                canvas.width=440;canvas.height=280;
+                canvas.getContext('2d').drawImage(img,0,0);
+                return canvas.toDataURL('image/png').split(',')[1];
+            })()`);
+            await writeFile('docs/media/store-promo.png',Buffer.from(png,'base64'));
+        }
         const focus = await evaluate(guide, `(()=>{
             const link=document.querySelector('a.skip-link');
             link.focus();
@@ -261,6 +298,8 @@ try {
         }
         let controls = await page(base + '/popup/popup.html');
         const send = message => evaluate(controls, `chrome.runtime.sendMessage(${JSON.stringify(message)})`);
+        assert.equal(await evaluate(controls, `chrome.permissions.contains({origins:chrome.runtime.getManifest().host_permissions})`), true);
+        assert.equal(await evaluate(controls, `document.querySelector('#permission-banner').hidden`), true);
         if (process.argv.includes('--experience')) {
             await until(()=>evaluate(controls,'document.querySelector("#restore-field").options.length'), 'settings initialized');
             await evaluate(controls,`document.querySelector('[data-panel="settings-panel"]').click();
@@ -375,6 +414,11 @@ try {
             await evaluate(player,media+'.pause()');
             await click('[data-study="bookmark"]');
             await ui(`q('[data-field="term"]').value='Hello'`);
+            await ui(`(()=>{window.lookupCalls=[]; window.open=url=>window.lookupCalls.push(url);})()`);
+            await click('[data-study="dictionary"]');
+            assert.deepEqual(await ui('window.lookupCalls'),[]);
+            await click('[data-study="dictionary-confirm"]');
+            assert.deepEqual(await ui('window.lookupCalls'),['https://en.wiktionary.org/wiki/Hello']);
             await click('[data-study="save"]');
             await until(()=>ui('q(".study output").textContent.includes("Saved Hello")'),'word saved');
             await browser.call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:work});
@@ -399,9 +443,22 @@ try {
             await until(()=>ui('q(".subs-top").textContent.includes("translated Hello world")'),'timed secondary subtitles');
             await ui(`(()=>{const input=q('[data-field="color"]');input.value='#11aa55';input.dispatchEvent(new Event('input'));})()`);
             assert.equal(await ui('getComputedStyle(q(".subs-top .cue-line")).color'),'rgb(17, 170, 85)');
+            await ui(`(()=>{const input=q('[data-field="delay"]');input.value='2';input.dispatchEvent(new Event('change'));})()`);
+            await until(()=>ui('!q(".subs-top").textContent.includes("translated Hello world")'),'secondary delay applied');
+            await ui(`(()=>{const input=q('[data-field="delay"]');input.value='0';input.dispatchEvent(new Event('change'));})()`);
+            await until(()=>ui('q(".subs-top").textContent.includes("translated Hello world")'),'secondary delay reset');
             await click('[data-field="hide"]');
             assert.equal(await ui('getComputedStyle(q(".subs:not(.subs-top)")).visibility'),'hidden');
             await click('[data-field="hide"]');
+            await ui(`(()=>{window.translationAborted=false;Object.defineProperty(window,'Translator',{configurable:true,value:{
+                availability:async()=>'available',create:async()=>({
+                    translate:(_text,{signal})=>new Promise((_,reject)=>{window.translationStarted=true;signal.addEventListener('abort',()=>reject(signal.reason),{once:true});}),
+                    destroy:()=>{window.translationAborted=true;}
+                })}});})()`);
+            await click('[data-study="translate"]');
+            await until(()=>ui('window.translationStarted'),'translation started');
+            await click('[data-study="stop"]');
+            await until(()=>ui('window.translationAborted'),'cancelled translator released');
             await ui(`(()=>{class LocalSpeech {
                 static available(){return Promise.resolve('available');}
                 get processLocally(){return this.local;}
@@ -641,8 +698,77 @@ try {
             console.log('Statistics recorded actual playback, then disabled and deleted through the Library UI.');
         }
         console.log('Detection, launch, playback, seek, close and native restoration passed.');
+        const fallbackPage = await page(site + '/fallback');
+        const fallbackTabId = await evaluate(worker, `chrome.tabs.query({url:${JSON.stringify(site + '/fallback')}}).then(t=>t[0].id)`);
+        await until(() => evaluate(fallbackPage, 'document.querySelector("video").currentTime > 0'), 'website fallback video ready');
+        await evaluate(fallbackPage, `(async()=>{document.cookie='playback=fixture; path=/';await fetch('/phase3/page-context.m3u8');return true;})()`);
+        const pageContext = await until(async () => (await send({action:'GET_STREAMS',tabId:fallbackTabId})).streams.find(s=>s.url.endsWith('/page-context.m3u8')), 'page-context playlist detected');
+        const launched = await send({action:'LAUNCH_PLAYER',tabId:fallbackTabId,streamId:pageContext.id});
+        assert.equal(launched.ok, true);
+        const contextFrame = await until(async () => (await targets()).find(t=>t.url.includes('session=' + launched.sessionId)), 'page-context player iframe');
+        const contextPlayer = await attach(contextFrame.targetId);
+        await until(() => evaluate(contextPlayer, media + '?.readyState >= 2'), 'page-context playlist decoded in full player');
+        await evaluate(contextPlayer, shadow + '.querySelector(".btn-close").click()').catch(() => {});
+        await until(() => evaluate(fallbackPage, '!document.querySelector("iframe")'), 'page-context player closed');
+        console.log('Full HLS playback retried through the website when a direct HTTP 200 returned a substitute body.');
+        await evaluate(fallbackPage, `(async()=>{
+            document.cookie='playback=; max-age=0; path=/';
+            const status=(await fetch('/phase3/direct-context.m3u8')).status;
+            document.cookie='playback=fixture; path=/';
+            return status;
+        })()`);
+        const directContext = await until(async () => (await send({action:'GET_STREAMS',tabId:fallbackTabId})).streams.find(s=>s.url.endsWith('/direct-context.m3u8')), 'direct-context playlist detected');
+        const directLaunch = await send({action:'LAUNCH_PLAYER',tabId:fallbackTabId,streamId:directContext.id});
+        assert.equal(directLaunch.ok, true);
+        const directFrame = await until(async () => (await targets()).find(t=>t.url.includes('session=' + directLaunch.sessionId)), 'direct-context player iframe');
+        const directPlayer = await attach(directFrame.targetId);
+        await until(() => evaluate(directPlayer, media + '?.readyState >= 2'), 'full player recovered from HTTP 403 on remembered route');
+        await evaluate(directPlayer, shadow + '.querySelector(".btn-close").click()').catch(() => {});
+        await until(() => evaluate(fallbackPage, '!document.querySelector("iframe")'), 'direct-context player closed');
+        console.log('Full HLS playback recovered when the previously successful website route returned HTTP 403.');
+        await evaluate(fallbackPage, `(async()=>{await fetch('/invalid.m3u8');return true;})()`);
+        const invalid = await until(async () => (await send({action:'GET_STREAMS',tabId:fallbackTabId})).streams.find(s=>s.url.endsWith('/invalid.m3u8')), 'invalid playlist detected');
+        const fallback = await send({action:'LAUNCH_PLAYER',tabId:fallbackTabId,streamId:invalid.id});
+        assert.equal(fallback.ok, true);
+        const fallbackFrame = await until(async () => (await targets()).find(t=>t.url.includes('session=' + fallback.sessionId)), 'fallback player iframe');
+        const fallbackPlayer = await attach(fallbackFrame.targetId);
+        await until(() => evaluate(fallbackPlayer, shadow + '?.querySelector(".btn-site-video")?.hidden === false'), 'website fallback offered');
+        assert.equal(await evaluate(fallbackPlayer, shadow + '.querySelector(".btn-safe-retry").hidden'), true);
+        await evaluate(worker, `chrome.scripting.executeScript({target:{tabId:${fallbackTabId}},func:()=>{
+            const originalPlay = HTMLMediaElement.prototype.play;
+            HTMLMediaElement.prototype.play = function () {
+                HTMLMediaElement.prototype.play = originalPlay;
+                return Promise.reject(new DOMException('Playback requires a tap', 'NotAllowedError'));
+            };
+        }})`);
+        await evaluate(fallbackPlayer, shadow + '.querySelector(".btn-site-video").click()').catch(() => {});
+        const resumeButton = '[...document.querySelectorAll("button")].find(b => b.textContent === "Resume website video")';
+        await until(() => evaluate(fallbackPage, '!document.querySelector("iframe") && !!(' + resumeButton + ')'), 'in-page resume offered after autoplay rejection');
+        await evaluate(fallbackPage, '(' + resumeButton + ').click()');
+        const resumedAt = await until(() => evaluate(fallbackPage, '!document.querySelector("iframe") && !document.querySelector("video").paused && document.querySelector("video").currentTime'), 'website video restored');
+        await until(() => evaluate(fallbackPage, 'document.querySelector("video").currentTime > ' + (resumedAt + 0.1)), 'website video playing');
+        await evaluate(fallbackPage, `(async()=>{await fetch('/denied.m3u8');return true;})()`);
+        const denied = await until(async () => (await send({action:'GET_STREAMS',tabId:fallbackTabId})).streams.find(s=>s.url.endsWith('/denied.m3u8')), 'access-controlled playlist detected');
+        await evaluate(fallbackPage, `(async()=>{await fetch('/deny-playback');return true;})()`);
+        const refused = await send({action:'LAUNCH_PLAYER',tabId:fallbackTabId,streamId:denied.id});
+        assert.equal(refused.ok, true);
+        const refusedFrame = await until(async () => (await targets()).find(t=>t.url.includes('session=' + refused.sessionId)), 'access-refused iframe');
+        const refusedPlayer = await attach(refusedFrame.targetId);
+        await until(() => evaluate(refusedPlayer, shadow + '?.querySelector(".error.show #fs-err-msg")?.textContent.includes("HTTP 403")'), 'HTTP 403 shown');
+        assert.equal(await evaluate(refusedPlayer, shadow + '.querySelector(".btn-site-video").hidden'), false);
+        await evaluate(refusedPlayer, shadow + '.querySelector(".btn-site-video").click()').catch(() => {});
+        await until(() => evaluate(fallbackPage, '!document.querySelector("iframe") && !document.querySelector("video").paused'), 'website playback restored after HTTP 403');
+        await evaluate(worker, `chrome.tabs.remove(${fallbackTabId})`);
+        console.log('A response with a missing HLS header returned control to the playing website video.');
         if (process.argv.includes('--vault')) {
             await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:work});
+            const corrupted = {id:'vault-corrupt',base:'Corrupted fixture',stream:{type:'progressive',url:site+'/vault-corrupt.mp4'},
+                parts:[],tabId:0,status:'paused',bytes:0,completedCount:0};
+            await evaluate(library,`import('../background/download-store.js').then(m=>m.downloadStore.save(${JSON.stringify(corrupted)}))`);
+            const corruptPage = await page(base+'/player/player.html?mode=offline&id=vault-corrupt');
+            await evaluate(corruptPage,'document.querySelector("[data-resume]").click()');
+            await until(()=>evaluate(library,`import('../background/download-store.js').then(async m=>(await m.downloadStore.get('vault-corrupt'))?.status==='failed')`),'corrupt body marked failed');
+            await evaluate(library,`import('../background/download-store.js').then(m=>m.downloadStore.remove('vault-corrupt'))`);
             for (const type of ['hls','dash']) {
                 const name='vault-'+type;
                 const parts=[{name,role:'main',...(type==='dash'?{ext:'mp4',mime:'video/mp4'}:{}),
@@ -655,16 +781,28 @@ try {
                 await evaluate(vault,'document.querySelector("[data-resume]").click()');
                     const file = await until(async()=> (await readdir(work,{withFileTypes:true})).find(f=>f.isFile()&&!previous.has(f.name)&&!f.name.endsWith('.crdownload'))?.name,name+' export');
                     const bytes = await readFile(path.join(work,file));
-                    const result = await evaluate(library,`(async()=>{
+                    const playbackCheck = await page(site + '/vault-playback');
+                    const result = await evaluate(playbackCheck,`(async()=>{
                         const blob=new Blob([Uint8Array.from(atob('${bytes.toString('base64')}'),c=>c.charCodeAt(0))],{type:'video/mp4'});
                         const url=URL.createObjectURL(blob);
                         const video=document.createElement('video');
-                        video.muted=true;video.src=url;
-                        try {await video.play();video.currentTime=8;await new Promise(r=>video.addEventListener('seeked',r,{once:true}));return video.duration;}
-                        finally {video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
+                        video.muted=true;document.body.replaceChildren(video);video.src=url;
+                        try {
+                            await video.play();
+                            const seek=new Promise((resolve,reject)=>{
+                                const timer=setTimeout(()=>reject(Error('Export seek timed out at '+video.currentTime+' / '+video.duration)),4000);
+                                video.addEventListener('seeked',()=>{clearTimeout(timer);resolve();},{once:true});
+                            });
+                            video.currentTime=8;
+                            await seek;
+                            if(Math.abs(video.currentTime-8)>0.5) throw Error('Export did not seek to requested time');
+                            return video.duration;
+                        } finally {video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
                     })()`);
                     assert.ok(result>=12);
                     console.log(name,'export decoded and sought to 8 seconds',bytes.length,'bytes');
+                await until(()=>evaluate(library,`import('../background/download-store.js').then(async m=>(await m.downloadStore.get('${name}'))?.savedAt>0)`),name+' confirmed');
+                await evaluate(library,`import('../background/download-store.js').then(m=>m.downloadStore.remove('${name}'))`);
             }
         }
         if (process.argv.includes('--security')) {

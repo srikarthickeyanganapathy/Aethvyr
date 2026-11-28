@@ -19,3 +19,7 @@ Measure startup, stalls, seek response, dropped frames and transferred bytes. Re
 memory and battery where the platform exposes comparable measurements. Use Aethvyr's
 diagnostics JSON for its playback timings and browser tooling for native playback and resource
 measurements. Publish medians, the test conditions, and regressions alongside improvements.
+
+## Release follow-up
+
+Prioritize interactive Firefox and Android playback, multi-rendition switching, real live DVR, worker termination during a transfer, quota exhaustion, and accessible operation with a screen reader. Extend the benchmark across constrained networks and device classes before changing defaults. Preserve the redacted benchmark evidence and validate the exact store artifacts. See the [release candidate report](PHASE11-RELEASE.md).

@@ -7,9 +7,34 @@ bug-fix-only updates the patch version.
 
 ## Unreleased
 
+- Expanded Aethvyr Insight diagnostics with transport request counts, cache hit rate, retry totals, and clearer timing labels. Diagnostic reports use a versioned allowlist.
+- Added a basic playback retry that disables video effects for the player session.
+- Added a Windows Edge integration check and refreshed candidate store materials.
+
 - Restricted website access, scoped media credentials and progressive playback rules, and added bulk privacy controls. Opt-in account sync upgrades older snapshots to format v3.
 
 - Completed the Aethvyr visual identity with an orbital prism mark, light and dark artwork, a matching launch badge, and updated Studio and diagnostic labels.
+
+## [2.10.4] - 2026-11-28
+
+- Scoped attribute interception to media and source elements so website iframe fullscreen warnings no longer pass through the media detector.
+
+## [2.10.3] - 2026-11-28
+
+- Fixed a content-script exception when a page sends messages after an extension update.
+- Fixed player recovery when a child request is refused or an HLS response lacks a playlist header. The player checks for a newer link to the same stream in its original frame and ignores recovery results from superseded loads.
+
+## [2.10.2] - 2026-11-28
+
+- Player requests made through the website preserve the credential and referrer settings observed on successful media requests. This lets the full player load streams that require the website’s request settings.
+- Fixed Firefox rejecting valid playlist and segment bytes transferred from the website’s JavaScript context.
+
+## [2.10.1] - 2026-11-28
+
+- Fixed the website-access prompt to check and request the HTTP and HTTPS permissions declared in the manifest.
+- Filtered failed requests and media segments out of playlist detection. HLS playback retries through the alternate request route when the first route refuses access or returns a substitute response.
+- Added a website playback fallback when the full player cannot read or access an HLS stream.
+- Fixed overlapping graphics comparison controls in narrow player layouts.
 
 ## [2.10.0] - 2026-11-26
 

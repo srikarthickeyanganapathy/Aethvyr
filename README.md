@@ -67,7 +67,7 @@ no remote code. See [PRIVACY.md](PRIVACY.md).
 | **Detection** | HLS (`.m3u8`), DASH (`.mpd`) and direct files (MP4/WebM/…) found via network sniffing, `fetch`/XHR hooks, Web Workers (including `blob:` workers), `<video>`/`<source>` scanning and MSE detection, in every frame including cross-origin embeds. Ads and segment playlists are filtered out. |
 | **Playback** | Shaka Player 5 (bundled, never loaded from a CDN). muted-autoplay fallback with one-tap unmute, auto-resume per video, remembered volume/speed/quality/audio and subtitle language, per-site profiles, auto-replace on chosen sites. |
 | **Pre-buffer engine** | Background service worker downloads ahead with 2–8 adaptive workers, a byte-range accelerator, retries with backoff, an IndexedDB cache read zero-copy by the player, its own ABR, and a live DVR (default 30 min). |
-| **GPU enhancement** | Device-aware Auto, Detail sharpening, Compression cleanup, two Anime4K presets, Color Studio, and an original-versus-enhanced comparison. |
+| **GPU enhancement** | Device-aware Auto, Natural, Fast Sharpen, Compression Cleanup, Animation and Animation HQ, Color Studio, and original/enhanced comparison. |
 | **Controls** | Configurable double-tap zones (left/centre/right), swipe for volume, brightness and scrubbing, long-press 2×, pinch zoom, mouse wheel and middle click, remappable keyboard shortcuts, frame stepping, A-B loop, zoom/pan/rotate/mirror, aspect presets, seek previews generated for plain video files, Picture-in-Picture with subtitles. |
 | **Subtitles** | Site subtitles captured automatically (network, `<track>`, in-memory text tracks), SRT/VTT/ASS files, dual subtitles, sync to the next spoken line, timing speed, pause on hover, click to copy, searchable transcripts, and styling including dyslexia-friendly fonts. |
 | **Audio** | Smart loudness normalization, boost up to 300%, presets (voice, bass, night) and 5-band EQ, A/V delay, pitch-preserving speed, mono/left/right channel routing, audio-only battery saver. |
@@ -90,7 +90,7 @@ The versions below are manifest targets. Desktop verification covers playback an
 | Firefox desktop and Firefox for Android 128+ | addons.mozilla.org *(link added on release)*, or load `dist/firefox` as a temporary add-on |
 
 **Load unpacked (Chromium):** `chrome://extensions` → enable *Developer mode* → *Load unpacked* →
-choose `dist/chrome`.
+choose `dist/chrome`. After rebuilding, click **Reload** on the extension and refresh the video tab.
 
 **Temporary add-on (Firefox):** `about:debugging#/runtime/this-firefox` → *Load Temporary Add-on…*
 → choose `dist/firefox/manifest.json`. Firefox asks you to grant site access for MV3 add-ons: use
@@ -128,7 +128,7 @@ npm ci               # install the locked dependencies
 npm run build        # dist/chrome and dist/firefox
 npm run lint         # ESLint
 npm test             # regression suite
-npm run package      # store zips: dist/aethvyr-<browser>-<version>.zip
+npm run package -- --target=firefox  # Firefox ZIP for testing alongside unpacked Chrome
 ```
 
 Other scripts: `npm run build:chrome`, `npm run build:firefox`, `npm run watch` (rebuild on save).
@@ -183,3 +183,7 @@ circumvent DRM and never will.
 its license ships in every build as `lib/SHAKA-LICENSE.txt`. The Anime4K shaders
 ([bloc97/Anime4K](https://github.com/bloc97/Anime4K) v4.0.1) are MIT; their license ships as
 `player/ANIME4K-LICENSE.txt`.
+
+## Release candidate verification
+
+See the [release report](docs/PHASE11-RELEASE.md) for verified browsers and remaining checks, the [playback benchmark](docs/PERFORMANCE.md) for measured tradeoffs, and the [store materials](docs/STORE_LISTING.md) for reviewer instructions and listing assets.

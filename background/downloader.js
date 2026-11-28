@@ -712,7 +712,7 @@ export class SegmentDownloader {
 
         this.activeOnDemand++;
         try {
-            let res = await this._fetchWithRetry(url, { method, headers }, signal, true, cacheable);
+            let res = await this._fetchWithRetry(url, { method, headers, kind }, signal, true, cacheable);
             if (cacheable && res.data && res.data.byteLength && res.status < 400) {
                 const norm = this._normalize(key, res.data, res.headers['content-type']);
                 if (norm.mime) res = { ...res, data: norm.data, headers: { ...res.headers, 'content-type': norm.mime } };
@@ -1159,7 +1159,7 @@ export class SegmentDownloader {
         return response;
     }
 
-    async _fetchWithRetry(url, { method, headers, maxBytes }, signal, onDemand, isSegment = false, allowAcceleration = true) {
+    async _fetchWithRetry(url, { method, headers, maxBytes, kind }, signal, onDemand, isSegment = false, allowAcceleration = true) {
         let attempt = 0;
         for (;;) {
             if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -1167,7 +1167,7 @@ export class SegmentDownloader {
             try {
                 const res = allowAcceleration && this._canAccelerate(url, method, headers, isSegment)
                     ? await this._accelFetch(url, headers, signal)
-                    : await this._request(url, { method, headers, signal, maxBytes, speculative: !onDemand && !allowAcceleration });
+                    : await this._request(url, { method, headers, signal, maxBytes, kind, speculative: !onDemand && !allowAcceleration });
                 if (res.status >= 400) throw new HttpError(res.status, url);
                 const elapsed = Date.now() - started;
                 const bytes = res.data ? res.data.byteLength : 0;

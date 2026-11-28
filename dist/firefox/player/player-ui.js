@@ -874,7 +874,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 try {
                     await this.player.load(this.stream.url, startTime ?? null, mime);
                 } catch (err) {
-                    if (this.closed || (err && (err.code === 7000 || err.code === 7001 || err.code === 7002))) return;
+                    if (gen !== this.loadGen || this.closed || (err && (err.code === 7000 || err.code === 7001 || err.code === 7002))) return;
                     if (err && typeof err.code === 'number') { this.onShakaError({ code: err.code, data: err.data, severity: 2 }); return; }
                     throw err;
                 }
@@ -954,7 +954,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.setStatus('paused');
             this.showControls(true);
             this.announce('Ready. Press play to start.', 'play');
-            this.$('.btn-play').focus();
+            if (document.hasFocus()) this.$('.btn-play').focus();
         }
 
         configureShaka() {
@@ -1080,10 +1080,15 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             });
         }
 
-        destroy({ notify = true } = {}) {
+        destroy({ notify = true, useSiteVideo = false } = {}) {
             if (this.closed) return;
             const saved = this.saveHistory(true, true);
             this.closed = true;
+            if (useSiteVideo) {
+                // Return control while the click is still recent, even if Shaka is busy tearing down.
+                if (notify) this.port.send({ type: 'CLOSE', useSiteVideo: true });
+                this.hostApi.layout({ cmd: 'close', useSiteVideo: true });
+            }
             this.stopWhisper?.();
             for (const t of this.timers) { clearInterval(t); clearTimeout(t); }
             this.timers.clear();
@@ -1120,11 +1125,11 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             const v = this.video;
             const finish = async () => {
                 await saved;
-                if (notify) this.port.send({ type: 'CLOSE' });
+                if (notify && !useSiteVideo) this.port.send({ type: 'CLOSE' });
                 try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) { /* ignore */ }
                 this.host.remove();
                 // The content script removes this iframe and restores the site's own player.
-                this.hostApi.layout({ cmd: 'close' });
+                if (!useSiteVideo) this.hostApi.layout({ cmd: 'close' });
                 this.port.close();
             };
             if (this.player) {
@@ -1330,7 +1335,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
   <div class="spinner" aria-hidden="true">${spinner}</div>
   <div class="sr-only" aria-live="polite" aria-atomic="true" id="fs-live"></div>
   <div class="island" aria-hidden="true"><span class="i-icon"></span><span class="i-text"></span><span class="i-bar"><i></i></span></div>
-  <div class="stats glass elevated" role="group" aria-label="Stream statistics"><dl></dl></div>
+  <div class="stats glass elevated" role="group" aria-label="Aethvyr Insight playback diagnostics"><dl></dl></div>
   <aside class="transcript glass elevated" hidden aria-labelledby="tr-title">
     <div class="tr-head">
       <h2 id="tr-title">Transcript</h2>
@@ -1435,7 +1440,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
   <div class="card error glass elevated" role="alertdialog" aria-modal="true" aria-labelledby="fs-err-title" aria-describedby="fs-err-msg">
     <h2 id="fs-err-title">${icon('warn')}<span>Playback error</span></h2>
     <p id="fs-err-msg"></p>
-    <div class="btns"><button type="button" class="pillbtn primary btn-retry">Retry</button><button type="button" class="pillbtn btn-report">Save diagnostics</button><button type="button" class="pillbtn btn-err-close">Close player</button></div>
+    <div class="btns"><button type="button" class="pillbtn primary btn-site-video" hidden>Play with website video</button><button type="button" class="pillbtn primary btn-retry">Retry</button><button type="button" class="pillbtn btn-safe-retry">Retry with basic playback</button><button type="button" class="pillbtn btn-report">Save diagnostics</button><button type="button" class="pillbtn btn-err-close">Close player</button></div>
   </div>
 </div>`);
             document.body.appendChild(host);
@@ -1452,7 +1457,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.subs = new SubtitleEngine(this.$('.subs:not(.subs-top)'), this.$('.subs-top'));
             this.audio = new AudioFx(this.video);
             this.live = this.$('#fs-live');
-            this.root.focus({ preventScroll: true });
+            if (window === window.top || navigator.userActivation?.isActive) this.root.focus({ preventScroll: true });
             // Only full-page mode is a modal dialog; in place it is a region of the site.
             if (this.hostApi.mountMode !== 'page') {
                 this.root.setAttribute('role', 'region');
@@ -1795,7 +1800,13 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             on('.btn-close', 'click', () => this.destroy());
             on('.mini-close', 'click', () => this.destroy());
             on('.btn-err-close', 'click', () => this.destroy());
+            on('.btn-site-video', 'click', () => this.destroy({ useSiteVideo: true }));
             on('.btn-retry', 'click', () => this.retry());
+            on('.btn-safe-retry', 'click', () => {
+                this.safePlayback = true;
+                this.applySettings();
+                this.retry();
+            });
             on('.btn-report', 'click', () => this.saveDiagnostics());
             on('.btn-play', 'click', () => this.togglePlay());
             on('.mini-play', 'click', () => this.togglePlay());
@@ -1825,6 +1836,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             on('.skip-intro', 'click', () => {
                 const target = this.smartSkip;
                 if (target && this.smartSkipChapter(this.video.currentTime)) {
+                    this.chapterSkipUndo = this.video.currentTime;
                     this.seekTo(target.end + 0.05, false);
                     this.island('skip', `Skipped ${target.kind.toLowerCase()}`);
                     this.announceOnly(`Skipped ${target.kind.toLowerCase()}`);
@@ -2506,7 +2518,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.load(t).catch(err => this.showError('Retry failed', String(err.message || err)));
         }
 
-        showError(title, message) {
+        showError(title, message, { useSiteVideo = false, canUseBasicPlayback = true } = {}) {
             if (this.closed) return;
             if (this.mini) this.setMini(false);
             this.setStatus('error');
@@ -2515,7 +2527,9 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.$('#fs-err-msg').textContent = message || '';
             this.$('.error').classList.add('show');
             this.errorShown = true;
-            this.$('.btn-retry').focus({ preventScroll: true });
+            this.$('.btn-site-video').hidden = !useSiteVideo;
+            this.$('.btn-safe-retry').hidden = !canUseBasicPlayback;
+            if (document.hasFocus()) this.$(useSiteVideo ? '.btn-site-video' : '.btn-retry').focus({ preventScroll: true });
         }
 
         hideError() {
@@ -2524,7 +2538,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             if (this.status === 'error') this.setStatus('loading');
         }
 
-        onShakaError(err) {
+        async onShakaError(err) {
             if (!err) return;
             const code = err.code;
             const data = Array.isArray(err.data) ? err.data : [];
@@ -2541,22 +2555,20 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 return;
             }
             if (err.severity !== 2 || code === 7000 || code === 7001 || code === 7002) return;
-            // Expired / single-use signed link: switch to a newer link for the same video if the
-            // page has requested one since; otherwise explain (below).
-            if (code === 1001 && (data[1] === 401 || data[1] === 403 || data[1] === 410) && this.mode === 'mse' && !this.freshTried) {
-                this.freshTried = true;
-                this.findFreshUrl(netUrl || this.stream.url).then(url => {
-                    if (this.closed) return;
-                    if (url) {
-                        this.stream = { ...this.stream, url, detectedAt: Date.now() };
-                        this.island('wave', 'Link expired · Switching to the page\'s new link');
-                        this.retry();
-                        this.later(30000, () => { this.freshTried = false; });
-                    } else {
-                        this.onShakaError(err);
-                    }
-                });
-                return;
+            const refused = code === 1001 && [401, 403, 410].includes(data[1]);
+            if ((refused || code === 4015) && this.mode === 'mse') {
+                const gen = this.loadGen;
+                if (this.freshLookupGen === gen) return;
+                this.freshLookupGen = gen;
+                // A child playlist or segment can fail after the page refreshed its master.
+                const url = await this.findFreshUrl(this.stream.url);
+                if (this.closed || this.loadGen !== gen) return;
+                if (url) {
+                    this.stream = { ...this.stream, url, detectedAt: Date.now() };
+                    this.island('wave', 'Loading the updated stream link');
+                    this.retry();
+                    return;
+                }
             }
             // Transient network failures (dropped connection, CDN hiccup, server 5xx): reload
             // silently from the current position a couple of times before showing an error.
@@ -2578,8 +2590,15 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             let msg = `Error code ${code}.`;
             if (code === 1001) {
                 msg = status === 403 || status === 401 || status === 410
-                    ? `The server${from} refused access (HTTP ${status}). Sites like this sign their video links and the signature expires after a while. Reload the page and open Aethvyr again to get a fresh link.`
+                    ? `The server${from} refused the player's request (HTTP ${status}).`
                     : `The server${from} returned HTTP ${status}.`;
+                if ([401, 403, 410].includes(status)) {
+                    const useSiteVideo = this.hostApi.mountMode === 'inline';
+                    this.showError('Stream access refused', msg + (useSiteVideo
+                        ? ' You can return to the website player.'
+                        : ' Reload the website and start its video before retrying.'), { useSiteVideo, canUseBasicPlayback: false });
+                    return;
+                }
             } else if (code === 1002 || code === 1003) {
                 msg = `${code === 1003 ? 'Timed out' : 'Network error'} while loading the stream${from}${reason ? ` (${reason})` : ''}. Check your connection, or that an ad or content blocker is not blocking ${host || 'the video server'}, then retry.`;
             } else if (code >= 6000 && code < 7000 || (this.drmInfo && (code === 3016 || code === 4032))) {
@@ -2587,6 +2606,11 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 msg = `This stream is protected by DRM${ks} and can only be decrypted by the website's own player. Close Aethvyr to keep watching there, or use Studio › Tools › Open in external player for non-DRM copies.`;
             } else if (code === 4032 || code === 4012 || code === 3016 || code === 4001) {
                 msg = 'This browser cannot decode the stream\'s format or codecs.';
+            } else if (code === 4015) {
+                msg = 'The stream response is missing the HLS playlist header (#EXTM3U).';
+                const useSiteVideo = this.hostApi.mountMode === 'inline';
+                this.showError(useSiteVideo ? 'Use the website video' : 'Playback error', msg, { useSiteVideo, canUseBasicPlayback: false });
+                return;
             } else if (code === 4000 || code === 4030) {
                 msg = 'The stream manifest could not be understood.';
             }
@@ -2939,7 +2963,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         applyFilters() {
             const f = this.filters;
             this.applyGpu();
-            if (this.graphicsOriginal) {
+            if (this.graphicsOriginal || this.safePlayback) {
                 this.video.style.filter = '';
                 if (this.glCanvas) this.glCanvas.style.filter = '';
                 return;
@@ -3001,6 +3025,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         }
 
         applyGpu() {
+            if (this.safePlayback) { this.destroyGpu(); return; }
             if (this.video.mediaKeys || this.protectedSource) {
                 this.destroyGpu();
                 return;
@@ -3898,7 +3923,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         applyAmbientPreference() {
             const s = this.settings;
             if (!s) return;
-            const ambient = s.ambientMode && s.resourceProfile !== 'eco'
+            const ambient = !this.safePlayback && s.ambientMode && s.resourceProfile !== 'eco'
                 && s.reducedMotion !== 'on'
                 && !(s.reducedMotion !== 'off' && this.motionPreference.matches)
                 && (this.graphicsHardware ||= this.detectHardwareTier()).tier !== 'low';
@@ -4571,10 +4596,10 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 version: extApi.runtime.getManifest().version,
                 userAgent: navigator.userAgent,
                 transport: this.localPlayback ? 'local' : this.stream?.type,
-                modes: { gpu: this.gpu?.active, normalization: this.audio.active && this.settings?.audio.loudnessNorm,
+                modes: { gpu: this.gpu?.active, gpuPreset: this.gpu?.preset || 'off', safe: this.safePlayback, normalization: this.audio.active && this.settings?.audio.loudnessNorm,
                     resourceProfile: this.settings?.resourceProfile },
                 media: { width: v.videoWidth, height: v.videoHeight, totalFrames: quality.totalVideoFrames,
-                    droppedFrames: quality.droppedVideoFrames, codecs: shakaStats?.currentCodecs, videoBitrate: shakaStats?.streamBandwidth },
+                    droppedFrames: quality.droppedVideoFrames, codecs: shakaStats?.currentCodecs, videoBitrate: shakaStats?.streamBandwidth, frameRate: this.currentFps() || undefined, qualityHeight:v.videoHeight || undefined },
                 playback: { startupMs: d.startupMs, positionSeconds: v.currentTime, bufferSeconds: this.bufferAhead(),
                     waitingEvents: d.waitingEvents, waitingMs: (d.waitingMs || 0) + (d.waitSince === undefined ? 0 : performance.now() - d.waitSince) },
                 network: this.localPlayback ? null : this.engineStats,
@@ -4598,9 +4623,9 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             if (v.getVideoPlaybackQuality) {
                 const q = v.getVideoPlaybackQuality();
                 const now = performance.now();
-                if (this.lastQuality.at) fps = ((q.totalVideoFrames - this.lastQuality.total) * 1000) / (now - this.lastQuality.at);
+                if (this.lastQuality.at) fps = Math.max(0, (q.totalVideoFrames - this.lastQuality.total - q.droppedVideoFrames + (this.lastQuality.dropped || 0)) * 1000 / (now - this.lastQuality.at));
                 dropped = q.droppedVideoFrames;
-                this.lastQuality = { total: q.totalVideoFrames, at: now };
+                this.lastQuality = { total: q.totalVideoFrames, dropped, at: now };
             }
             const e = this.engineStats || {};
             let codecs = '';
@@ -4622,7 +4647,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 const preset = eff === 'off' ? 'Colour grading only' : (GPU_PRESETS.find(p => p[0] === eff) || ['', 'On'])[1];
                 // The pipeline reports what really ran (e.g. the Anime4K-lite fallback, "+ colour").
                 const pathNote = gpu.path && eff !== 'off' && !/^colour only$/.test(gpu.path) ? ` (${gpu.path})` : '';
-                gpuText = `${preset}${pathNote} · ${this.glCanvas.width}×${this.glCanvas.height}${ms ? ` · ${ms.toFixed(1)} ms/frame` : ''}`;
+                gpuText = `${preset}${pathNote} · ${this.glCanvas.width}×${this.glCanvas.height}${ms ? ` · ${ms.toFixed(1)} ms/frame (${g.gpuN ? 'GPU timer' : 'CPU submit'})` : ''}`;
             } else if (this.gpuBlocked) {
                 gpuText = 'Unavailable';
             }
@@ -4646,21 +4671,25 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             const rows = [
                 ['Stream', `${String(this.stream.type || '').toUpperCase()} · ${this.mode === 'mse' ? 'MSE' : `direct${this.audio && this.audio.corsOk ? ' · CORS' : ''}`}`],
                 ['Resolution', v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '—'],
-                ['Frame rate', fps ? `${fps.toFixed(1)} fps` : '—'],
+                ['Presented frame rate (sampled)', fps ? `${fps.toFixed(1)} fps` : '—'],
+                ['Total frames (browser counter)', total ? String(total) : '—'],
                 ['Dropped frames', total ? `${dropped} (${((dropped / total) * 100).toFixed(1)}%)` : String(dropped)],
-                ['Variant', fmtBitrate(streamBw)],
+                ['Variant bitrate (manifest)', streamBw > 0 ? fmtBitrate(streamBw) : '—'],
                 ['Video codec', vCodec ? `${codecName(vCodec)} · ${vCodec}` : '—'],
                 ['Audio codec', aCodec ? `${codecName(aCodec)} · ${aCodec}` : '—'],
                 ['Decoder', this.decoderInfo || '—'],
                 ['GPU enhancement', gpuText],
                 ['Effects', fx.length ? fx.join(', ') : 'None'],
-                ['Bandwidth', fmtBitrate(e.bandwidth)],
-                ['Workers', `${e.activeWorkers || 0} / ${e.concurrency || 0}${e.accelerated ? ' · range ×4' : ''}`],
+                ['Throughput estimate', e.bandwidth > 0 ? fmtBitrate(e.bandwidth) : '—'],
+                ['Request time (last sample)', e.lastLatencyMs > 0 ? `${e.lastLatencyMs} ms` : '—'],
+                ['Active transport requests (extension)', e.activeConnections ?? '—'],
+                ['Retries / failed attempts', e.retries == null ? '—' : `${e.retries} / ${e.failedAttempts}`],
+                ['Workers (session)', `${e.activeWorkers || 0} / ${e.concurrency || 0}${e.accelerated ? ' · range ×4' : ''}`],
                 ['Queued', String(e.queued || 0)],
                 ['Player buffer', `${this.bufferAhead().toFixed(1)} s`],
                 ['Prefetched', `${(e.cachedAhead || 0).toFixed(1)} s`],
                 ['IndexedDB', `${fmtBytes(e.cacheBytes)} · ${e.cachedSegments || 0} seg`],
-                ['Hits / misses', `${e.cacheHits || 0} / ${e.cacheMisses || 0}`]
+                ['Cache hit rate', e.cacheHitPercent == null ? '—' : `${e.cacheHitPercent.toFixed(1)}% · ${e.cacheHits} hits / ${e.cacheMisses} misses`]
             ];
             if (this.isLive()) rows.push(['Live DVR', fmtTime(e.dvrSeconds || 0)]);
             setHTML(this.$('.stats dl'), rows.map(([k, val]) => `<dt>${esc(k)}</dt><dd>${esc(val)}</dd>`).join(''));
@@ -5350,6 +5379,8 @@ ${this.rangeField('cc-pos', 'Vertical position', 0, 80, 1, st.position, `${st.po
         }
 
         async finishStreamSwitch(msg) {
+            this.chapterSkipUndo = null;
+            this.stopWhisper?.();
             if (!msg.stream || (this.localPlayback && !msg.local)) return;
             if (!msg.local) this.saveHistory(true);
             this.changingMedia = true;
@@ -5375,7 +5406,6 @@ ${this.rangeField('cc-pos', 'Vertical position', 0, 80, 1, st.position, `${st.po
             this.thumbKey = null;
             this.resetFileThumbs();
             this.exportState = null;
-            this.freshTried = false;
             this.netRecoveries = [];
             this.corsUnavailable = false;
             this.variantsSig = '';
@@ -5573,6 +5603,9 @@ ${this.row({ id: 'tl-fb', label: 'Previous frame', meta: ',', role: 'menuitem', 
 ${this.row({ id: 'tl-ff', label: 'Next frame', meta: '.', role: 'menuitem', lead: 'frameFwd' })}</div>`;
             const st = this.exportState;
             const live = this.isLive();
+            if (this.chapterSkipUndo != null) {
+                html += '<button type="button" class="pillbtn" id="tl-undo-chapter-skip">Undo chapter skip</button>';
+            }
             let dashWebm = false;
             if (!this.localPlayback) {
                 html += `<div class="section-label">${live ? 'Record &amp; DVR' : 'Download'}</div>`;
@@ -5592,6 +5625,10 @@ ${this.row({ id: 'tl-ff', label: 'Next frame', meta: '.', role: 'menuitem', lead
                     html += this.row({ id: 'tl-export', label: dashWebm ? 'Save original files (WebM video + audio)' : dash ? ((this.settings.exportFormat || 'mp4') === 'mp4' ? 'Save as .mp4' : 'Save original files') : this.stream.type === 'hls' ? ((this.settings.exportFormat || 'mp4') === 'mp4' ? 'Save as .mp4' : 'Save original segments') : 'Save file', role: 'menuitem', lead: 'download' });
                 }
                 html += '</div>';
+                if (!live && !st?.running) {
+                    html += '<p class="hint">Choose quality in the player and switch the audio track before saving. Subtitle cues can be saved separately from the transcript drawer.</p>';
+                    if (this.subs.activeCues()?.length) html += '<button type="button" class="pillbtn" id="tl-save-srt">Save subtitles (.srt)</button>';
+                }
                 if (this.supportsClip()) {
                     const { start, end } = this.clip;
                     html += `<div class="section-label">Clip from buffer</div><div role="menu" aria-label="Clip from buffer">
@@ -6043,7 +6080,14 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                 click('tl-cancel', () => this.port.send({ type: 'EXPORT_CANCEL' }));
                 click('tl-discard-recording', () => this.port.send({type:'RECORD_DISCARD'}));
                 click('tl-rec', () => this.onDownloadButton());
+                click('tl-undo-chapter-skip', () => {
+                    if (this.chapterSkipUndo == null) return;
+                    this.seekTo(this.chapterSkipUndo, false);
+                    this.chapterSkipUndo = null;
+                    this.refreshPopover();
+                });
                 click('tl-export', () => this.startExport());
+                click('tl-save-srt', () => this.exportTranscriptSrt());
                 click('tl-clip-in', () => this.setClipPoint('start'));
                 click('tl-clip-out', () => this.setClipPoint('end'));
                 click('tl-clip-clear', () => {
