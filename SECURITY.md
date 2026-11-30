@@ -11,7 +11,7 @@ fixes.
 
 Please **do not open a public issue** for security problems. Use GitHub's private reporting:
 **Security → Report a vulnerability** on
-<https://github.com/srikarthickeyanganapathy/Velostream>.
+<https://github.com/srikarthickeyanganapathy/Aethvyr>.
 
 Include the browser and version, the Aethvyr version, steps to reproduce and the impact. You
 should get a first response within 7 days. Please give us a reasonable time to fix the issue before

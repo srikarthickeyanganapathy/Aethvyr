@@ -15,7 +15,7 @@ Aethvyr opens compatible web video in an accessible player with adjustable contr
 | Screenshots | [Studio and Insight](media/playback-diagnostics.png), [guide](media/feature-guide.png) |
 | Promotion | [440 × 280 tile](media/store-promo.png), [source](../assets/brand/promo.svg), [local demonstration video](media/playback-demo.webm) |
 | Disclosures | [Privacy policy](../PRIVACY.md), [permission justifications](PERMISSIONS.md), [security policy](../SECURITY.md) |
-| Support | Existing [Velostream repository](https://github.com/srikarthickeyanganapathy/Velostream) |
+| Support | [Aethvyr GitHub issues](https://github.com/srikarthickeyanganapathy/Aethvyr/issues) |
 
 Chrome's dashboard calls for a 128 × 128 icon and at least one 1280 × 800 screenshot. Use the prepared 440 × 280 tile wherever the listing requests a small promotional image. The optional video field uses a YouTube URL. The local demo is available for review. Complete the privacy and permission fields in the publisher account. [Chrome dashboard requirements](https://developer.chrome.com/docs/webstore/cws-dashboard-listing) · [Listing policies](https://developer.chrome.com/docs/webstore/program-policies/listing-requirements)
 

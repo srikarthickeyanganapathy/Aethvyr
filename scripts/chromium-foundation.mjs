@@ -807,20 +807,31 @@ try {
             }
         }
         if (process.argv.includes('--security')) {
+            const protectedPageUrl = site + '/protected-playback';
+            const protectedPage = await page(protectedPageUrl);
+            const protectedTabId = await evaluate(worker, `chrome.tabs.query({url:${JSON.stringify(protectedPageUrl)}}).then(t=>t[0].id)`);
             for (const name of ['index.m3u8', 'index.mpd']) {
                 const url = site + '/phase3/' + name;
-                assert.equal(await evaluate(watch, `fetch(${JSON.stringify(url)}, {headers:{Authorization:'Bearer local-fixture'}}).then(r=>r.status)`), 200);
-                const item = await until(async () => (await send({action:'GET_STREAMS',tabId})).streams.find(s => s.url === url), name);
-                assert.equal((await send({action:'LAUNCH_PLAYER',tabId,streamId:item.id})).ok, true);
-                const target = await until(async () => (await targets()).find(t => t.url.startsWith(base+'/player/player.html?session=')), 'media iframe');
+                assert.equal(await evaluate(protectedPage, `fetch(${JSON.stringify(url)}, {headers:{Authorization:'Bearer local-fixture'}}).then(r=>r.status)`), 200);
+                const item = await until(async () => (await send({action:'GET_STREAMS',tabId:protectedTabId})).streams.find(s => s.url === url), name);
+                const launched = await send({action:'LAUNCH_PLAYER',tabId:protectedTabId,streamId:item.id});
+                assert.equal(launched.ok, true);
+                assert.ok(launched.sessionId, 'Protected fixture player session');
+                const playerUrl = base + '/player/player.html?session=' + encodeURIComponent(launched.sessionId) + '&stream=' + encodeURIComponent(item.id);
+                const target = await until(async () => (await targets()).find(t => t.url.startsWith(playerUrl + '&') || t.url === playerUrl), 'media iframe for ' + name);
                 const active = await attach(target.targetId);
-                await until(() => evaluate(active, media + '?.readyState >= 2'), name + ' decode');
+                await until(async () => {
+                    const error = await evaluate(active, shadow + '?.querySelector(".error.show #fs-err-msg")?.textContent');
+                    assert.ok(!error, name + ' playback error: ' + error);
+                    return evaluate(active, media + '?.readyState >= 2');
+                }, name + ' decode');
                 await evaluate(active, media + '.play()');
                 await until(() => evaluate(active, media + '.currentTime > 0.2'), name + ' playing');
-                assert.equal((await send({action:'CLOSE_PLAYER',tabId})).ok, true);
-                await until(() => evaluate(watch, '!document.querySelector("iframe")'), 'media iframe closed');
+                assert.equal((await send({action:'CLOSE_PLAYER',tabId:protectedTabId})).ok, true);
+                await until(() => evaluate(protectedPage, '!document.querySelector("iframe")'), 'media iframe closed');
                 console.log(name, 'played with exact-resource fixture authorization');
             }
+            await evaluate(worker, `chrome.tabs.remove(${protectedTabId})`);
         }
         const manager = await page('edge://extensions/');
         await evaluate(manager, `chrome.developerPrivate.updateExtensionConfiguration({extensionId:${JSON.stringify(new URL(base).host)},incognitoAccess:true})`);

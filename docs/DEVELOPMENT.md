@@ -5,8 +5,8 @@
 Requirements: **Node.js 18+** and npm. Development uses Chromium 111+ or Firefox 128+ (desktop and Android).
 
 ```bash
-git clone https://github.com/srikarthickeyanganapathy/Velostream.git
-cd Velostream
+git clone https://github.com/srikarthickeyanganapathy/Aethvyr.git
+cd Aethvyr
 npm ci
 npm run build
 ```

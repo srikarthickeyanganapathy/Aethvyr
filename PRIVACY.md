@@ -86,7 +86,7 @@ Changes to this policy are published in this file and noted in the changelog.
 ## Contact
 
 Open an issue at
-<https://github.com/srikarthickeyanganapathy/Velostream/issues>.
+<https://github.com/srikarthickeyanganapathy/Aethvyr/issues>.
 
 ### Library artwork and organization
 

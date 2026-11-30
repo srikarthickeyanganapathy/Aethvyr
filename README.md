@@ -7,12 +7,11 @@
 
 # Aethvyr
 
-*Experience the unseen.*
+**An open-source browser player for Chrome and Firefox.**
 
-Play a stream from a website or open a video from your computer. Resume where you left off, search the subtitles, and adjust picture and sound in the same player.
+Play supported streams and local files, tune the picture and sound, and pick up where you left off.
 
 [![Download Aethvyr](https://img.shields.io/badge/Download-GitHub%20Releases-4356bf?style=for-the-badge)](https://github.com/srikarthickeyanganapathy/Aethvyr/releases)
-[![Release downloads](https://img.shields.io/github/downloads/srikarthickeyanganapathy/Aethvyr/total)](https://github.com/srikarthickeyanganapathy/Aethvyr/releases)
 
 [Installation](#install) · [First playback](#usage) · [Features](#features) · [Build from source](#build-from-source) · [Documentation](#documentation) · [Privacy](PRIVACY.md)
 
@@ -20,7 +19,30 @@ Play a stream from a website or open a video from your computer. Resume where yo
 
 ---
 
-[Watch the desktop playback demo](docs/media/playback-demo.webm)
+[![Aethvyr Studio open over an animated scene from Hero](website/assets/controls-poster.jpg)](website/assets/controls-demo.mp4)
+
+[Watch the Studio walkthrough](website/assets/controls-demo.mp4)
+
+## A closer look
+
+**Picture comparison.** The same frame from *Hero* shows how Aethvyr’s enhancement changes the outlines around the hair and skyline.
+
+| Original | Enhanced |
+| --- | --- |
+| ![Original Hero frame](website/assets/picture-original.png) | ![The same Hero frame processed by Aethvyr](website/assets/picture-enhanced.png) |
+
+**Dual subtitles.** Follow two tracks at once or search a transcript. The website preview shows the stacked layout and independent secondary styling in 2.10.5.
+
+![Hero scene used in the dual-subtitle and transcript showcase](website/assets/subtitle-showcase.jpg)
+
+The walkthrough and frame captures use [*Hero* (2018)](https://studio.blender.org/projects/hero/), © Blender Foundation, directed by Daniel Martinez Lara, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Aethvyr captured the frames and processed the enhanced image.
+
+<details>
+<summary>See the playback queue</summary>
+
+![Aethvyr Library with its playback queue open](website/assets/library-queue.png)
+
+</details>
 
 ## What it does
 
@@ -34,10 +56,6 @@ controls stay close, with advanced tools in Studio.
 
 Everything runs locally in your browser. Aethvyr has no servers, no accounts, no analytics and
 no remote code. See [PRIVACY.md](PRIVACY.md).
-
-![Aethvyr in Edge playing a local test pattern with Studio open on Save playback diagnostics](docs/media/playback-diagnostics.png)
-
-*Edge screenshot captured with a generated local test clip.*
 
 ## Try it in a minute
 
@@ -123,7 +141,7 @@ npm ci
 npm run preview:website
 ```
 
-The GitHub Pages workflow assembles the same preview when publishing.
+To publish the website, choose **GitHub Actions** under **Settings → Pages → Source**, then run **Publish Aethvyr website** from `main`. The workflow builds the player and uploads `website/` as the Pages artifact.
 
 The hosted demo streams *Hero* in two DASH resolutions. The control bar shows active HTTP requests, recent transfer rate, the percentage of the video buffered, and seconds ready to play. Studio → Quality controls prefetch, cache size and quality. Opening the built website from disk also starts adaptive Hero, using local bytes. The optional Wikimedia source is a single-quality WebM and uses browser buffering.
 
