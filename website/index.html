@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Aethvyr is a browser video player with adaptive HLS buffering, picture controls, dual subtitles and a watch library.">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>Aethvyr — A browser video player</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="ico-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></symbol>
+    <symbol id="ico-down" viewBox="0 0 24 24"><path d="M12 4v13m-5-5 5 5 5-5M5 20h14"/></symbol>
+    <symbol id="ico-split" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M12 4v16"/></symbol>
+    <symbol id="ico-sound" viewBox="0 0 24 24"><path d="M3 10v4h4l4 4V6l-4 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
+    <symbol id="ico-input" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1m3 0h1m3 0h1m3 0h.5M6 14h1m3 0h7"/></symbol>
+    <symbol id="ico-pip" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2"/><rect x="10" y="10" width="9" height="7" rx="1"/><path d="M5.5 7.5h3"/></symbol>
+    <symbol id="ico-clip" viewBox="0 0 24 24"><circle cx="5.5" cy="6" r="2.5"/><circle cx="5.5" cy="18" r="2.5"/><path d="m7.5 8 12 12m-12-4 12-12"/></symbol>
+    <symbol id="ico-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5m-9 4 5 3-5 3z"/></symbol>
+    <symbol id="ico-buffer" viewBox="0 0 24 24"><path d="M3 17h18M3 7h18M3 12h11m3 0h4"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <nav class="shell nav" aria-label="Main navigation">
+      <a class="brand" href="#main"><img src="assets/icon.svg" width="27" height="27" alt=""> Aethvyr</a>
+      <div class="nav-links">
+        <a href="#picture">Picture</a><a href="#captions">Subtitles</a><a href="#library">Library</a><a href="#features">More features</a>
+      </div>
+      <a class="button compact" href="#download">Get Aethvyr <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero shell" aria-labelledby="hero-title">
+      <h1 id="hero-title">Your browser.<br>Your video player.</h1>
+      <p>Play supported web streams and local files. Aethvyr prefetches upcoming HLS segments, <br class="desktop">offers subtitle controls, and saves your place in the Library.</p>
+      <div class="hero-actions">
+        <a class="button" href="#download">Get Aethvyr <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
+        <a class="text-link" href="demo.html">Try the online player <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
+      </div>
+      <figure class="hero-frame">
+        <a href="#demo" aria-label="Watch the Aethvyr player demo">
+          <img src="assets/controls-poster.jpg" width="1440" height="840" alt="Aethvyr playing Hero with the Studio colour controls open">
+          <span class="play" aria-hidden="true"><svg class="icon"><use href="#ico-play"></use></svg></span>
+        </a>
+      </figure>
+      <p class="media-credit">Player screenshot with a frame from <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+    </section>
+
+    <section class="chapter shell" id="picture" aria-labelledby="picture-title">
+      <div class="chapter-heading">
+        <div><p class="eyebrow">PICTURE</p><h2 id="picture-title">Compare in place.</h2></div>
+        <p>Aethvyr Studio can show the original beside the enhanced picture. Drag the divider across the hairline and skyline to compare edge detail.</p>
+      </div>
+      <figure class="comparison" id="comparison">
+        <img src="assets/picture-enhanced.png" width="2556" height="1069" alt="Enhanced frame from Hero showing a red-haired character against a city skyline">
+        <div class="original" aria-hidden="true"><img src="assets/picture-original.png" width="2557" height="1071" alt=""></div>
+        <span class="picture-label left">Original</span>
+        <span class="picture-label right">Enhanced</span>
+        <span class="divider" aria-hidden="true"><span><svg class="icon"><use href="#ico-split"></use></svg></span></span>
+        <input type="range" value="50" min="0" max="100" aria-label="Split between the original and enhanced frames">
+      </figure>
+      <p class="media-credit">Frame captures from <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Aethvyr processed the Enhanced frame.</p>
+    </section>
+
+    <section class="light-band" id="captions" aria-labelledby="captions-title">
+      <div class="shell chapter">
+        <div class="chapter-heading">
+          <div><p class="eyebrow">SUBTITLES</p><h2 id="captions-title">Watch with two subtitle tracks.</h2></div>
+          <p>Dual subtitles are available in 2.10.4. The 2.10.5 preview shown here stacks the second track below the first and adds independent text size, colour, and background opacity controls alongside subtitle delay.</p>
+        </div>
+        <figure class="caption-example">
+          <div class="caption-frame">
+            <img src="assets/subtitle-showcase.jpg" width="1440" height="600" loading="lazy" alt="Two figures stand on a rounded vehicle in a dark mountain pass">
+            <div class="captions"><span>We need to keep moving.</span><span id="translation" lang="id">Kita harus terus bergerak.</span></div>
+          </div>
+          <figcaption>
+            <span><strong>Sample subtitles</strong><small>English + Indonesian</small></span>
+            <button class="toggle" type="button" aria-pressed="true" aria-controls="translation">Second track <span aria-hidden="true"></span></button>
+          </figcaption>
+        </figure>
+        <p class="media-credit">Frame from <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Aethvyr added the sample captions and transcript.</p>
+        <details class="screenshot">
+          <summary>Try transcript search</summary>
+          <figure class="transcript-preview">
+            <img src="assets/subtitle-showcase.jpg" width="1440" height="600" loading="lazy" alt="Frame from Hero showing two figures in a dark mountain pass">
+            <div class="transcript-example">
+              <h3>Transcript</h3>
+              <label for="transcript-query">Find a phrase in the sample lines</label>
+              <input id="transcript-query" type="search" placeholder="Try “moving”">
+              <ul id="transcript-lines">
+                <li><time datetime="PT1M12S">01:12</time> Wait here.</li>
+                <li><time datetime="PT1M14S">01:14</time> We need to keep moving.</li>
+                <li><time datetime="PT1M17S">01:17</time> Stay close.</li>
+              </ul>
+              <p id="transcript-empty" role="status" hidden>No matching lines.</p>
+            </div>
+            <figcaption>Illustrated transcript with sample text over a frame from <cite>Hero</cite>. In Aethvyr, select a line to jump to that moment.</figcaption>
+          </figure>
+        </details>
+      </div>
+    </section>
+
+    <section class="shell chapter" id="library" aria-labelledby="library-title">
+      <div class="chapter-heading">
+        <div><p class="eyebrow">LIBRARY</p><h2 id="library-title">Line up the next episode.</h2></div>
+        <p>Resume from Continue Watching, or arrange episodes in the playback queue. The Library also holds favorites, bookmarks, and saved exports.</p>
+      </div>
+      <figure class="product-shot">
+        <img src="assets/library-queue.png" width="2559" height="1498" loading="lazy" alt="Aethvyr Library showing two queued videos and controls to play, reorder, or remove them">
+        <figcaption>Playback queue in Aethvyr Library. Use <strong>Move up</strong> or <strong>Move down</strong> to change what plays next.</figcaption>
+      </figure>
+    </section>
+
+    <section class="dark-band" id="demo" aria-labelledby="demo-title">
+      <div class="shell chapter demo-grid">
+        <div><p class="eyebrow">PLAYER DEMO</p><h2 id="demo-title">See the controls.</h2><p>Watch a recording of local playback, colour adjustments, and the Studio tools in Aethvyr.</p><a class="text-link" href="demo.html">Open the live player demo</a></div>
+        <figure class="demo-recording">
+          <video controls playsinline preload="none" width="1920" height="1080" poster="assets/controls-poster.jpg" aria-label="Full Aethvyr desktop playback recording">
+            <source src="assets/controls-demo.mp4" type="video/mp4">
+            <a href="assets/controls-demo.mp4">Download the recording</a>
+          </video>
+          <figcaption>Aethvyr’s screen recording shows playback of <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="shell chapter" id="features" aria-labelledby="features-title">
+      <div class="chapter-heading">
+        <div><p class="eyebrow">MORE FEATURES</p><h2 id="features-title">Playback, access, and control.</h2></div>
+        <p>Play supported HLS and DASH streams or open local MP4 and WebM files. Playback depends on browser codecs and site access. DRM-protected streams require the site’s own player. Studio includes audio presets, remappable controls, and export tools.</p>
+      </div>
+      <div class="feature-atlas">
+        <figure class="feature-plate">
+          <h3><svg class="icon" aria-hidden="true"><use href="#ico-sound"></use></svg> Audio and dialogue</h3>
+          <div class="schematic sound">
+            <svg viewBox="0 0 360 110" role="img" aria-label="Conceptual EQ response with a gentle lift in the speech range">
+              <path class="figure-grid" d="M15 28h330M15 55h330M15 82h330M70 12v83m110-83v83m110-83v83"/>
+              <path class="figure-baseline" d="M15 55h330"/>
+              <path class="figure-line" d="M15 55h55c48 0 58-31 110-31s62 31 110 31h55"/>
+            </svg>
+            <div class="figure-labels"><span>Bass</span><span>Speech range</span><span>Treble</span></div>
+          </div>
+          <figcaption>Voice clarity emphasizes dialogue. Night mode reduces loud peaks. The curve illustrates the idea.</figcaption>
+        </figure>
+        <figure class="feature-plate">
+          <h3><svg class="icon" aria-hidden="true"><use href="#ico-input"></use></svg> Shortcuts and gestures</h3>
+          <div class="schematic input-example" aria-label="Example: keyboard seek, a tap to pause, and touch scrubbing">
+            <div><kbd>←</kbd><kbd>→</kbd><span>Seek</span></div>
+            <div><kbd>Space</kbd><span>Play / pause</span></div>
+            <div><span class="gesture-track" aria-hidden="true"></span><span>Touch scrub</span></div>
+          </div>
+          <figcaption>Remap shortcuts, step through frames, or use touch gestures to scrub and adjust volume.</figcaption>
+        </figure>
+        <figure class="feature-plate">
+          <h3><svg class="icon" aria-hidden="true"><use href="#ico-pip"></use></svg> Picture-in-Picture</h3>
+          <div class="schematic pip-example" aria-label="Illustration of a floating player with subtitles above a browser window" role="img">
+            <div class="window-lines" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="pip-window" aria-hidden="true"><img src="assets/subtitle-showcase.jpg" width="1440" height="600" loading="lazy" alt=""><span>Keep moving.</span></div>
+          </div>
+          <figcaption>Keep playback and subtitles visible over another tab on browsers that support this mode.</figcaption>
+        </figure>
+        <figure class="feature-plate">
+          <h3><svg class="icon" aria-hidden="true"><use href="#ico-clip"></use></svg> Clips and offline viewing</h3>
+          <div class="schematic clip-example">
+            <div class="clip-track" aria-hidden="true"><span><b>A</b><b>B</b></span></div>
+            <div class="figure-labels"><span>00:00</span><span>Selected range</span><span>01:00</span></div>
+            <div class="clip-actions"><span>Loop A–B</span><span>Export range</span></div>
+          </div>
+          <figcaption>Mark A and B to loop a section. Set separate In and Out points to export a clip from supported on-demand HLS or DASH streams. Supported extension downloads can resume from cached data.</figcaption>
+        </figure>
+        <figure class="feature-plate">
+          <h3><svg class="icon" aria-hidden="true"><use href="#ico-file"></use></svg> Local playback</h3>
+          <div class="schematic file-example" aria-label="An MP4 or WebM video and an SRT or VTT subtitle file open in Aethvyr">
+            <span class="file-type">MP4 / WebM</span><span aria-hidden="true">+</span><span class="file-type">SRT / VTT</span>
+            <svg class="icon file-arrow" aria-hidden="true"><use href="#ico-down"></use></svg>
+            <span class="file-player"><img src="assets/icon.svg" width="22" height="22" alt=""> Aethvyr</span>
+          </div>
+          <figcaption>Open a video from your device and load a separate subtitle file from the Captions menu.</figcaption>
+        </figure>
+        <figure class="feature-plate">
+          <h3><svg class="icon" aria-hidden="true"><use href="#ico-buffer"></use></svg> Adaptive HLS buffering</h3>
+          <div class="schematic buffer-example">
+            <div class="segment-strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <label for="buffer-playhead">Move the playhead <output id="buffer-position" for="buffer-playhead">Segment 3 of 8</output></label>
+            <input id="buffer-playhead" type="range" min="1" max="8" value="3">
+            <div class="buffer-key"><span>Played</span><span>Playing</span><span>Prefetched</span><span>Pending</span></div>
+          </div>
+          <figcaption><a href="demo.html">Try buffering with Hero.</a> The website demo sends DASH segments through Aethvyr’s prefetch engine. The HLS diagram above illustrates the installed extension’s buffering.</figcaption>
+        </figure>
+      </div>
+      <figure class="benchmark">
+        <h3>What seek priority changes</h3>
+        <p>Median time to retrieve the requested bytes after a seek. Aethvyr Performance mode, 2 Mbit/s fixture, five trials per setting.</p>
+        <div class="benchmark-row"><span>Priority off</span><meter min="0" max="1500" value="1203" aria-label="Priority off, 1203 milliseconds">1,203 ms</meter><strong>1,203 ms</strong></div>
+        <div class="benchmark-row"><span>Priority on</span><meter min="0" max="1500" value="610" aria-label="Priority on, 610 milliseconds">610 ms</meter><strong>610 ms</strong></div>
+        <figcaption>Both runs used Aethvyr and changed one scheduler setting. These are controlled fixture results. <a href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/docs/PHASE4-ENGINE.md">Benchmark method and results</a></figcaption>
+      </figure>
+      <a class="text-link" href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/docs/USER_GUIDE.md">Read the full user guide ↗</a>
+    </section>
+
+    <section class="shell chapter download" id="download" aria-labelledby="download-title">
+      <h2 id="download-title">Get Aethvyr.</h2>
+      <p>Version 2.10.4 · Free and open source</p>
+      <div class="platforms">
+        <article>
+          <h3>Chrome, Edge &amp; Brave</h3>
+          <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v2.10.4/aethvyr-chrome-2.10.4.zip">Download ZIP <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
+          <details><summary>Installation steps</summary><ol><li>Extract the ZIP into a folder you can keep.</li><li>Open your browser’s Extensions page and turn on Developer mode.</li><li>Choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</li></ol></details>
+        </article>
+        <article>
+          <h3>Firefox</h3>
+          <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v2.10.4/53131f870e6f4d9c948c-2.10.4.xpi">Download XPI <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
+          <details><summary>Installation steps</summary><ol><li>Download the XPI and open <code>about:addons</code>.</li><li>From the gear menu, choose <strong>Install Add-on From File</strong>.</li><li>Select the XPI and confirm.</li></ol><a href="https://extensionworkshop.com/documentation/publish/install-self-distributed/#install-add-on-from-file-on-android">Firefox for Android instructions ↗</a></details>
+        </article>
+      </div>
+      <p class="first-run">If prompted, grant website access in the popup. Refresh the video tab, start the video, and select <strong>Play in Aethvyr</strong>.</p>
+      <a class="text-link" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases">All releases ↗</a>
+    </section>
+  </main>
+
+  <footer class="shell footer">
+    <a class="brand" href="#main"><img src="assets/icon.svg" width="25" height="25" alt=""> Aethvyr</a>
+    <div><a href="https://github.com/srikarthickeyanganapathy/Aethvyr">GitHub</a><a href="https://github.com/srikarthickeyanganapathy/Aethvyr/issues">Support</a><a href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/PRIVACY.md">Privacy</a></div>
+  </footer>
+</body>
+</html>

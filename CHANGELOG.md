@@ -15,6 +15,10 @@ bug-fix-only updates the patch version.
 
 - Completed the Aethvyr visual identity with an orbital prism mark, light and dark artwork, a matching launch badge, and updated Studio and diagnostic labels.
 
+## [2.10.5] - 2026-11-30
+
+- Stack secondary subtitles below the primary track in the player, subtitle snapshots, and Picture-in-Picture. The captions menu offers independent delay, size, text colour, and background opacity for the second track.
+
 ## [2.10.4] - 2026-11-28
 
 - Scoped attribute interception to media and source elements so website iframe fullscreen warnings no longer pass through the media detector.

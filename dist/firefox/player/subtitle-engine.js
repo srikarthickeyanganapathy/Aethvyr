@@ -4,9 +4,9 @@ import { cueText } from './subtitle-parser.js';
 const setHTML = (el, markup) => globalThis.VelostreamShared.setHTML(el, markup);
 
 export class SubtitleEngine {
-    constructor(layer, topLayer) {
+    constructor(layer, secondaryLayer) {
         this.layer = layer;
-        this.topLayer = topLayer;     // secondary (dual) subtitles, shown at the top
+        this.secondaryLayer = secondaryLayer;     // secondary (dual) subtitles, stacked below the primary subtitles
         this.shakaCues = [];
         this.shakaKeys = new Set();
         this.externalCues = null;
@@ -20,7 +20,7 @@ export class SubtitleEngine {
         this.speed = 1;       // cue timing scale (0.9-1.1) for frame-rate mismatched files
         this.shakaVisible = false;
         this.lastHtml = '';
-        this.lastTopHtml = '';
+        this.lastSecondaryHtml = '';
     }
 
     clearExternal() {
@@ -30,7 +30,7 @@ export class SubtitleEngine {
         this.secondaryCues = null;
         this.secondaryName = '';
         this.secondaryIndex = null;
-        this.lastHtml = this.lastTopHtml = null;
+        this.lastHtml = this.lastSecondaryHtml = null;
         if (this.source === 'external') this.source = 'off';
     }
 
@@ -40,6 +40,10 @@ export class SubtitleEngine {
 
     /** Media time -> subtitle file time. */
     cueTime(time) { return (time - this.offset) / (this.speed || 1); }
+
+    activeSecondaryAt(time) {
+        return SubtitleEngine.activeAt(this.secondaryCues, time - this.secondaryDelay);
+    }
 
     /** The next cue that has not started yet (for "sync to current voice"). */
     nextCueStart(time) {
@@ -111,12 +115,12 @@ export class SubtitleEngine {
             this.lastHtml = html;
             setHTML(this.layer, html);
         }
-        if (this.topLayer) {
-            const top = this.secondaryCues ? SubtitleEngine.activeAt(this.secondaryCues, this.cueTime(time - this.secondaryDelay)) : [];
-            const topHtml = top.length ? SubtitleEngine.linesHtml(top) : '';
-            if (topHtml !== this.lastTopHtml) {
-                this.lastTopHtml = topHtml;
-                setHTML(this.topLayer, topHtml);
+        if (this.secondaryLayer) {
+            const secondary = this.activeSecondaryAt(time);
+            const secondaryHtml = secondary.length ? SubtitleEngine.linesHtml(secondary) : '';
+            if (secondaryHtml !== this.lastSecondaryHtml) {
+                this.lastSecondaryHtml = secondaryHtml;
+                setHTML(this.secondaryLayer, secondaryHtml);
             }
         }
     }

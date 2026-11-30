@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hero · Aethvyr Player</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="player-runtime/common/tokens.css">
+  <link rel="stylesheet" href="player-runtime/player/player.css" id="player-stylesheet">
+  <script src="demo-storage.js"></script>
+</head>
+<body style="background:#141820;color:white;font:1rem system-ui">
+  <main id="demo-intro">
+    <p id="demo-startup" role="status">Opening Hero in Aethvyr…</p>
+    <a style="color:inherit" href="index.html">Back to Aethvyr</a>
+    <details id="demo-credits">
+      <summary>Film credits</summary>
+      <p><a href="https://studio.blender.org/projects/hero/">Hero (2018)</a> · © Blender Foundation · Directed by Daniel Martinez Lara · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+      <p>Aethvyr repackaged the film for adaptive streaming and added sample player-guide captions. The optional WebM is from <a href="https://commons.wikimedia.org/wiki/File:HERO_-_Blender_Open_Movie-full_movie.webm">Wikimedia Commons</a>.</p>
+    </details>
+  </main>
+  <script src="player-runtime/lib/shaka-player.compiled.js"></script>
+  <script src="player-runtime/common/shared.js"></script>
+  <script src="player-runtime/player/mp4-mux.js"></script>
+  <script src="player-runtime/player/anime4k.js"></script>
+  <script src="player-runtime/player/shader-pipeline.js"></script>
+  <script src="player-runtime/common/local-files.js"></script>
+  <script src="player-runtime/player/diagnostics.js"></script>
+  <script src="player-runtime/player/whisper.js"></script>
+  <script src="player-runtime/player/demo.js" onerror="document.querySelector('#demo-startup').textContent='Player files are missing. Build the website demo and refresh.'"></script>
+</body>
+</html>

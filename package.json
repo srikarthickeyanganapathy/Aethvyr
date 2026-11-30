@@ -1,10 +1,11 @@
 {
     "name": "aethvyr",
-    "version": "2.10.4",
+    "version": "2.10.5",
     "description": "Aethvyr plays HLS, DASH and MP4 video in an accessible player with adaptive buffering and a personal library.",
     "private": true,
     "type": "module",
     "scripts": {
+        "preview:website": "node scripts/build-website-demo.mjs && node scripts/preview-website.mjs",
         "build": "node scripts/build.js",
         "build:chrome": "node scripts/build.js --target=chrome",
         "build:firefox": "node scripts/build.js --target=firefox",
@@ -25,6 +26,7 @@
     "license": "MIT",
     "devDependencies": {
         "archiver": "^6.0.1",
+        "esbuild": "^0.25.12",
         "eslint": "^8.56.0",
         "terser": "^5.26.0"
     },

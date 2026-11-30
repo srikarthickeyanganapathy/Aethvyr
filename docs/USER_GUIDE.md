@@ -235,8 +235,8 @@ Open the **CC** button (*Subtitles & Audio*).
   in memory. They are listed with the site's label (for example *English · Site*). The site's
   default track is selected automatically.
 - **Load a file**: SRT, VTT or ASS/SSA from your device.
-- **Secondary subtitles (top)**: show a second language at the top of the picture at the same
-  time.
+- **Secondary subtitles**: show a second language directly below the primary track. Set the second
+  track’s delay, text size, colour, and background opacity independently in the captions menu.
 - **Sync offset**: shift timing in 0.1 s steps, or **Sync next line to now**: press it when you
   hear the next line spoken and Aethvyr aligns the subtitles.
 - **Speed**: stretch the subtitle timeline for files made for a different frame rate.
@@ -283,8 +283,8 @@ saved.**
 
 **Snapshots** (<kbd>S</kbd>) save a PNG of the current frame at full resolution.
 <kbd>Shift</kbd>+<kbd>S</kbd> (or *Tools → Snapshot with subtitles & effects*) saves the picture as
-you see it: GPU enhancement and colour filters applied, with the visible subtitle lines (main and
-top) drawn in your subtitle style. **Burst** saves a 6-frame contact sheet.
+you see it: GPU enhancement and colour filters applied, with the visible subtitle tracks stacked
+and styled as in the player. **Burst** saves a 6-frame contact sheet.
 
 ---
 

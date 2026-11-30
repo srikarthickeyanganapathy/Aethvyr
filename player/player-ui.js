@@ -1326,8 +1326,10 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
     <canvas class="ambient-canvas" width="32" height="18" aria-hidden="true"></canvas>
     <div class="vbox"><video playsinline webkit-playsinline preload="auto" aria-label="Video"></video><canvas class="gl-canvas" hidden aria-hidden="true"></canvas></div>
     <div class="audio-poster" aria-hidden="true">${icon('headphones', 64)}<span>Audio-only mode</span><canvas class="audio-viz" width="280" height="80" hidden></canvas></div>
-    <div class="subs" aria-hidden="true"></div>
-    <div class="subs subs-top" aria-hidden="true"></div>
+    <div class="subs" aria-hidden="true">
+      <div class="subtitle-track subs-primary"></div>
+      <div class="subtitle-track subs-secondary"></div>
+    </div>
     <div class="gesture" aria-hidden="true"></div>
   </div>
   <div class="ripple left" aria-hidden="true"></div>
@@ -1454,7 +1456,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.stage = this.$('.stage');
             this.deck = this.$('.deck');
             this.pop = this.$('.popover');
-            this.subs = new SubtitleEngine(this.$('.subs:not(.subs-top)'), this.$('.subs-top'));
+            this.subs = new SubtitleEngine(this.$('.subs-primary'), this.$('.subs-secondary'));
             this.audio = new AudioFx(this.video);
             this.live = this.$('#fs-live');
             if (window === window.top || navigator.userActivation?.isActive) this.root.focus({ preventScroll: true });
@@ -1773,7 +1775,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             const st = this.settings.subtitles;
             const font = (FONTS[st.font] || FONTS.system).css;
             const size = clamp(st.size, 50, 300);
-            this.$('.subs:not(.subs-top)').style.bottom = `${clamp(st.position, 0, 80)}%`;
+            this.$('.subs').style.bottom = `${clamp(st.position, 0, 80)}%`;
             const edge = st.edge === 'outline'
                 ? '-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000'
                 : st.edge === 'shadow' ? '0 2px 6px rgba(0,0,0,.9), 0 0 2px #000' : 'none';
@@ -1784,8 +1786,17 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 sheet.id = 'fs-sub-style';
                 this.shadow.appendChild(sheet);
             }
-            const rule = `font-family:${font};font-size:${(size / 100) * 1.45}em;color:var(--study-secondary,${st.color});background:${bg};text-shadow:${edge};font-weight:600;line-height:1.3;letter-spacing:0;`;
-            sheet.textContent = `.subs .cue-line, .sub-preview .cue-line { ${rule} } .subs { font-size: calc(clamp(12px, 3.4vmin, 22px) * var(--fs-scale)); }`;
+            const rule = `font-family:${font};font-size:${(size / 100) * 1.45}em;color:${st.color};background:${bg};text-shadow:${edge};font-weight:600;line-height:1.3;letter-spacing:0;`;
+            const secondary = `font-size:${st.secondarySize / 100 * 1.45}em;color:${st.secondaryColor};background:rgba(0,0,0,${st.secondaryBgOpacity / 100});`;
+            sheet.textContent = `.subs .cue-line, .sub-preview .cue-line { ${rule} } .subs-secondary .cue-line { ${secondary} } .subs { font-size: calc(clamp(12px, 3.4vmin, 22px) * var(--fs-scale)); }`;
+            this.subs.secondaryDelay = st.secondaryDelay;
+            this.subs.render(this.video.currentTime);
+            const study = this.$('.study');
+            if (study) {
+                study.querySelector('[data-field="size"]').value = st.secondarySize;
+                study.querySelector('[data-field="delay"]').value = st.secondaryDelay;
+                study.querySelector('[data-field="color"]').value = st.secondaryColor;
+            }
         }
 
         // -----------------------------------------------------------------
@@ -2797,7 +2808,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         // -----------------------------------------------------------------
         bindSubtitleInteraction() {
             this.pausedByHover = false;
-            for (const layer of this.$$('.subs')) {
+            for (const layer of this.$$('.subtitle-track')) {
                 this.listen(layer, 'pointerover', (e) => {
                     const st = this.settings && this.settings.subtitles;
                     if (!st || !st.pauseOnHover || e.pointerType !== 'mouse' || !e.target.classList.contains('cue-line')) return;
@@ -2847,7 +2858,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         setSubSpeed(v) {
             this.subs.speed = Math.round(clamp(v, 0.9, 1.1) * 1000) / 1000;
             this.subs.lastHtml = null;
-            this.subs.lastTopHtml = null;
+            this.subs.lastSecondaryHtml = null;
             this.subs.render(this.video.currentTime);
             this.island('captions', `Subtitle speed ${this.subs.speed.toFixed(3)}×`);
             this.refreshPopover();
@@ -2879,7 +2890,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 this.subs.secondaryName = name;
                 this.announce(`Secondary subtitles: ${name}`, 'captions');
             }
-            this.subs.lastTopHtml = null;
+            this.subs.lastSecondaryHtml = null;
             this.subs.render(this.video.currentTime);
             this.refreshPopover();
         }
@@ -3433,29 +3444,29 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         /** Burn the currently visible subtitle lines into a W×H frame, scaled from the on-screen size. */
         drawSubtitlesOnto(ctx, W, H, opts = {}) {
             const t = this.subs.cueTime(this.video.currentTime);
-            const primary = this.subs.source !== 'off' ? SubtitleEngine.activeAt(this.subs.activeCues(), t) : [];
-            const top = this.subs.secondaryCues ? SubtitleEngine.activeAt(this.subs.secondaryCues, t) : [];
-            if (!primary.length && !top.length) return;
+            const primary = this.subs.layer.hidden ? [] : SubtitleEngine.activeAt(this.subs.activeCues(), t);
+            const secondary = this.subs.secondaryLayer.hidden ? [] : this.subs.activeSecondaryAt(this.video.currentTime);
+            if (!primary.length && !secondary.length) return;
             const st = this.settings.subtitles;
             // On-screen line height relative to the displayed video height, mapped onto the frame.
             const shown = this.gpu && this.gpu.contentRect && this.gpu.contentRect.h ? this.gpu.contentRect.h : this.vbox.clientHeight || H;
             const layerPx = parseFloat(getComputedStyle(this.$('.subs')).fontSize) || 18;
             const scale = H / Math.max(1, shown);
             // PiP windows are small: size the text to the frame (about 5.5% of its height at 100%).
-            const fontPx = opts.pip
-                ? Math.max(14, Math.round(H * 0.055 * clamp(st.size, 50, 300) / 100))
-                : Math.max(12, Math.round(layerPx * (clamp(st.size, 50, 300) / 100) * 1.45 * scale));
-            ctx.font = `600 ${fontPx}px ${(FONTS[st.font] || FONTS.system).css}`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            const lineH = Math.round(fontPx * 1.3);
-            const padX = Math.round(fontPx * 0.35);
-            const drawBlock = (texts, yOf) => {
+            const drawBlock = (texts, bottom, size, color, bgOpacity) => {
                 const lines = texts.join('\n').split('\n').map(l => l.trim()).filter(Boolean);
+                const fontPx = opts.pip
+                    ? Math.max(10, Math.round(H * 0.055 * size / 100))
+                    : Math.max(10, Math.round(layerPx * size / 100 * 1.45 * scale));
+                ctx.font = `600 ${fontPx}px ${(FONTS[st.font] || FONTS.system).css}`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const lineH = Math.round(fontPx * 1.3);
+                const padX = Math.round(fontPx * 0.35);
                 lines.forEach((line, i) => {
-                    const y = yOf(i, lines.length);
+                    const y = bottom - (lines.length - i - 0.5) * lineH;
                     const w = ctx.measureText(line).width;
-                    const alpha = clamp(st.bgOpacity, 0, 100) / 100;
+                    const alpha = bgOpacity / 100;
                     if (alpha > 0) {
                         ctx.fillStyle = `rgba(0,0,0,${alpha})`;
                         ctx.fillRect(Math.round(W / 2 - w / 2 - padX), Math.round(y - lineH / 2), Math.round(w + padX * 2), lineH);
@@ -3468,14 +3479,16 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                     }
                     ctx.save();
                     if (st.edge === 'shadow') { ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = fontPx / 4; ctx.shadowOffsetY = fontPx / 12; }
-                    ctx.fillStyle = st.color || '#fff';
+                    ctx.fillStyle = color;
                     ctx.fillText(line, W / 2, y);
                     ctx.restore();
                 });
+                return lines.length * lineH;
             };
-            const bottomGap = H * clamp(st.position, 0, 80) / 100;
-            if (primary.length) drawBlock(primary, (i, n) => H - bottomGap - (n - i - 0.5) * lineH - lineH * 0.2);
-            if (top.length) drawBlock(top, (i) => Math.max(H * 0.09, lineH) + (i + 0.5) * lineH);
+            const bottom = H - H * clamp(st.position, 0, 80) / 100;
+            const secondaryHeight = drawBlock(secondary, bottom, st.secondarySize, st.secondaryColor, st.secondaryBgOpacity);
+            const gap = secondaryHeight ? 4 * scale : 0;
+            drawBlock(primary, bottom - secondaryHeight - gap, clamp(st.size, 50, 300), st.color || '#fff', clamp(st.bgOpacity, 0, 100));
         }
 
         /** Snapshot burst: 6 consecutive moments composed into one contact-sheet PNG. */
@@ -5310,14 +5323,20 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             const off = this.subs.offset;
             html += `<div class="section-label">Sync offset</div><div class="stepper"><button type="button" class="ib" id="cc-off-minus" aria-label="Subtitles earlier by 0.1 seconds">${icon('frameBack', 18)}</button><output class="num">${off >= 0 ? '+' : ''}${off.toFixed(1)} s</output><button type="button" class="ib" id="cc-off-plus" aria-label="Subtitles later by 0.1 seconds">${icon('frameFwd', 18)}</button></div>`;
             html += `<div role="menu" aria-label="Subtitle sync">${this.row({ id: 'cc-sync-voice', label: 'Sync next line to now', meta: 'when you hear it', role: 'menuitem', lead: 'captions' })}</div>`;
-            html += this.rangeField('cc-speed', 'Subtitle speed', 900, 1100, 1, Math.round(this.subs.speed * 1000), `${this.subs.speed.toFixed(3)}×`);
+            html += this.rangeField('cc-speed', 'Primary subtitle speed', 900, 1100, 1, Math.round(this.subs.speed * 1000), `${this.subs.speed.toFixed(3)}×`);
             const captured2 = this.subs.capturedTracks || [];
-            html += '<div class="section-label" id="lbl-subs2">Secondary subtitles (top)</div><div role="menu" aria-labelledby="lbl-subs2">';
+            html += '<div class="section-label" id="lbl-subs2">Secondary subtitles</div><div role="menu" aria-labelledby="lbl-subs2">';
             html += this.row({ id: 'cc2-off', label: 'Off', checked: !this.subs.secondaryCues, data: 'data-sub2="off"' });
             captured2.forEach((t, i) => { html += this.row({ id: `cc2-cap-${i}`, label: this.capturedLabel(t, i), meta: t.language || 'Site', checked: !!this.subs.secondaryCues && this.subs.secondaryIndex === i, data: `data-sub2="cap:${i}"` }); });
             if (this.subs.secondaryCues && this.subs.secondaryIndex === -1) html += this.row({ id: 'cc2-file-cur', label: this.subs.secondaryName, meta: 'File', checked: true, data: 'data-sub2="keep"' });
             html += this.row({ id: 'cc2-load', label: 'Load secondary file…', role: 'menuitem', lead: 'upload' });
             html += '</div><input type="file" id="cc2-file" accept=".srt,.vtt,.ass,.ssa,text/vtt,application/x-subrip" hidden>';
+            html += this.rangeField('cc2-delay', 'Secondary delay', -60, 60, 0.1, st.secondaryDelay, `${st.secondaryDelay} s`);
+            html += this.rangeField('cc2-size', 'Secondary size', 50, 300, 1, st.secondarySize, `${st.secondarySize}%`);
+            const secondaryColors = SUB_COLORS.some(([color]) => color === st.secondaryColor)
+                ? SUB_COLORS : [...SUB_COLORS, [st.secondaryColor, 'Custom']];
+            html += this.selectField('cc2-color', 'Secondary colour', secondaryColors, st.secondaryColor);
+            html += this.rangeField('cc2-bg', 'Secondary background', 0, 100, 5, st.secondaryBgOpacity, `${st.secondaryBgOpacity}%`);
             html += `${this.switchField('cc-hover', 'Pause while pointing at a subtitle', !!st.pauseOnHover)}${this.switchField('cc-copy', 'Click a subtitle to copy it', st.clickToCopy !== false)}`;
             const audio = this.audioTracks();
             if (audio.length > 1) {
@@ -5875,6 +5894,10 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                 sw('cc-copy', v => sub({ clickToCopy: v }));
                 each('[data-atrack]', el => this.selectAudioTrack(+el.dataset.atrack));
                 const sub = patch => this.saveSettings({ subtitles: { ...this.settings.subtitles, ...patch } });
+                range('cc2-delay', v => sub({ secondaryDelay: v }), v => `${v} s`);
+                range('cc2-size', v => sub({ secondarySize: v }), v => `${v}%`);
+                select('cc2-color', v => sub({ secondaryColor: v }));
+                range('cc2-bg', v => sub({ secondaryBgOpacity: v }), v => `${v}%`);
                 select('cc-font', v => sub({ font: v }));
                 range('cc-size', v => sub({ size: v }), v => `${v}%`);
                 select('cc-color', v => sub({ color: v }));

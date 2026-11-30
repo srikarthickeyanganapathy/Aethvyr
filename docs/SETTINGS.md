@@ -114,6 +114,10 @@ Other storage keys:
 | `subtitles.bgOpacity` | `75` | Percent |
 | `subtitles.edge` | `shadow` | `none`, `shadow`, `outline` |
 | `subtitles.position` | `8` | Percent from the bottom |
+| `subtitles.secondarySize` | `86` | Text size in percent (50–300) |
+| `subtitles.secondaryColor` | `#ffffff` | Text colour |
+| `subtitles.secondaryBgOpacity` | `75` | Background opacity in percent |
+| `subtitles.secondaryDelay` | `0` | Seconds relative to media time (−60 to 60) |
 | `subtitles.pauseOnHover` | `false` | |
 | `subtitles.clickToCopy` | `true` | |
 

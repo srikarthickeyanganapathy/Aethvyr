@@ -103,8 +103,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .audio-viz[hidden] { display: none; }
 .gesture { position: absolute; inset: 0; touch-action: none; }
 .subs { position: absolute; left: 6%; right: 6%; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-align: center; z-index: 4; transition: transform 300ms var(--fs-spring); }
-.subs.subs-top { top: max(56px, 9%); bottom: auto !important; transform: none !important; }
-.subs.subs-top .cue-line { opacity: 0.92; font-size: var(--study-secondary-size,86%); }
+.subtitle-track { display: contents; }
+.subtitle-track[hidden] { display: none; }
 .root.subs-interactive .subs .cue-line { pointer-events: auto; cursor: copy; }
 .root.subs-interactive .subs .cue-line:hover { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 2px; }
 .root:not(.controls-hidden):not(.locked):not(.mini) .subs { transform: translateY(calc(-1 * var(--deck-h, 0px))); }

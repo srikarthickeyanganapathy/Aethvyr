@@ -440,15 +440,16 @@ try {
             await click('[data-study="translate"]');
             await until(()=>ui('window.testProviderClosed'),'translator released');
             await click('.tr-row[data-i="0"]');
-            await until(()=>ui('q(".subs-top").textContent.includes("translated Hello world")'),'timed secondary subtitles');
+            await until(()=>ui('q(".subs-secondary").textContent.includes("translated Hello world")'),'timed secondary subtitles');
+            assert.equal(await ui('q(".subs-secondary .cue-line").getBoundingClientRect().top >= q(".subs-primary .cue-line").getBoundingClientRect().bottom'), true);
             await ui(`(()=>{const input=q('[data-field="color"]');input.value='#11aa55';input.dispatchEvent(new Event('input'));})()`);
-            assert.equal(await ui('getComputedStyle(q(".subs-top .cue-line")).color'),'rgb(17, 170, 85)');
+            assert.equal(await ui('getComputedStyle(q(".subs-secondary .cue-line")).color'),'rgb(17, 170, 85)');
             await ui(`(()=>{const input=q('[data-field="delay"]');input.value='2';input.dispatchEvent(new Event('change'));})()`);
-            await until(()=>ui('!q(".subs-top").textContent.includes("translated Hello world")'),'secondary delay applied');
+            await until(()=>ui('!q(".subs-secondary").textContent.includes("translated Hello world")'),'secondary delay applied');
             await ui(`(()=>{const input=q('[data-field="delay"]');input.value='0';input.dispatchEvent(new Event('change'));})()`);
-            await until(()=>ui('q(".subs-top").textContent.includes("translated Hello world")'),'secondary delay reset');
+            await until(()=>ui('q(".subs-secondary").textContent.includes("translated Hello world")'),'secondary delay reset');
             await click('[data-field="hide"]');
-            assert.equal(await ui('getComputedStyle(q(".subs:not(.subs-top)")).visibility'),'hidden');
+            assert.equal(await ui('q(".subs-primary").hidden'),true);
             await click('[data-field="hide"]');
             await ui(`(()=>{window.translationAborted=false;Object.defineProperty(window,'Translator',{configurable:true,value:{
                 availability:async()=>'available',create:async()=>({

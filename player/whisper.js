@@ -7,8 +7,8 @@
         <label>At sentence end <select data-field="boundary"><option>Pause</option><option>Repeat</option></select></label>
         <label><input type="checkbox" data-field="hide"> Hide primary subtitles</label>
         <label><input type="checkbox" data-field="hide-secondary"> Hide secondary subtitles</label>
-        <label>Secondary size <input type="number" min="60" max="150" value="86" data-field="size">%</label>
-        <label>Secondary delay <input type="number" min="-30" max="30" step="0.1" value="0" data-field="delay"> seconds</label>
+        <label>Secondary size <input type="number" min="50" max="300" value="86" data-field="size">%</label>
+        <label>Secondary delay <input type="number" min="-60" max="60" step="0.1" value="0" data-field="delay"> seconds</label>
         <label>Secondary text <input type="color" value="#ffffff" data-field="color"></label>
         <label>Word or phrase <input data-field="term" maxlength="160" placeholder="Select or type a word"></label>
         <button data-study="save">Save word</button><button data-study="remove">Remove saved word</button><button data-study="dictionary">Look up in Wiktionary</button><button data-study="dictionary-confirm" hidden>Send word to Wiktionary</button>
@@ -51,15 +51,12 @@
         p.listen(p.video,'seeking',()=>{ if (recognition) { stop(); status('Transcription stopped after seeking.'); } });
         p.listen(p.video,'pause',()=>{ if (recognition) { stop(); status('Transcription stopped when playback paused.'); } });
         p.listen(p.video,'emptied',()=>{ sentence = null; stop(); });
-        p.listen(field('hide'),'change',()=>{ p.subs.layer.style.visibility = field('hide').checked?'hidden':''; });
-        p.listen(field('color'),'input',()=>{ p.subs.topLayer.style.setProperty('--study-secondary',field('color').value); });
+        p.listen(field('hide'),'change',()=>{ p.subs.layer.hidden = field('hide').checked; });
+        p.listen(field('color'),'input',()=>{ p.saveSettings({ subtitles: { secondaryColor: field('color').value } }); });
         const list = p.$('.tr-list');
-        p.listen(field('hide-secondary'),'change',()=>{ p.subs.topLayer.style.visibility = field('hide-secondary').checked?'hidden':''; });
-        p.listen(field('size'),'change',()=>{ p.subs.topLayer.style.setProperty('--study-secondary-size',Math.min(150,Math.max(60,Number(field('size').value) || 86))+'%'); });
-        p.listen(field('delay'),'change',()=>{
-            p.subs.secondaryDelay = Math.min(30,Math.max(-30,Number(field('delay').value) || 0));
-            p.subs.render(p.video.currentTime);
-        });
+        p.listen(field('hide-secondary'),'change',()=>{ p.subs.secondaryLayer.hidden = field('hide-secondary').checked; });
+        p.listen(field('size'),'change',()=>{ p.saveSettings({ subtitles: { secondarySize: field('size').valueAsNumber } }); });
+        p.listen(field('delay'),'change',()=>{ p.saveSettings({ subtitles: { secondaryDelay: field('delay').valueAsNumber } }); });
         const captureSelection = () => {
             const selection = p.shadow.getSelection?.() || window.getSelection();
             const row = selection?.anchorNode?.parentElement?.closest('.tr-row');

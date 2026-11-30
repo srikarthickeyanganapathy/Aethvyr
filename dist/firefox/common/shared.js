@@ -151,6 +151,10 @@
             bgOpacity: 75,           // percent
             edge: 'shadow',          // none | shadow | outline
             position: 8,             // % from bottom
+            secondarySize: 86,
+            secondaryColor: '#ffffff',
+            secondaryBgOpacity: 75,
+            secondaryDelay: 0,       // seconds, relative to media time
             pauseOnHover: false,     // pause while the pointer is over a subtitle line
             clickToCopy: true        // click a subtitle line to copy its text
         },
@@ -231,6 +235,11 @@
             out.settingsVersion = 2;
         }
         out.settingsVersion = 3; // v3 only adds keys; defaults fill them in
+        for (const [key, min, max] of [['secondarySize', 50, 300], ['secondaryBgOpacity', 0, 100], ['secondaryDelay', -60, 60]]) {
+            const value = out.subtitles[key];
+            out.subtitles[key] = Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : DEFAULT_SETTINGS.subtitles[key];
+        }
+        if (!/^#[0-9a-f]{6}$/i.test(out.subtitles.secondaryColor)) out.subtitles.secondaryColor = DEFAULT_SETTINGS.subtitles.secondaryColor;
         if (!['eco', 'balanced', 'max', 'custom'].includes(out.resourceProfile)) out.resourceProfile = 'balanced';
         out.prefetchMbps = Math.min(1000, Math.max(0, Math.round(out.prefetchMbps)));
         out.maxBufferSec = Math.min(86400, Math.max(10, out.maxBufferSec));

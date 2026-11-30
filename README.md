@@ -116,6 +116,17 @@ Want a site to always open in Aethvyr? Turn on **Always play in Aethvyr** for th
 
 ## Build from source
 
+To try Hero with real HTTP byte-range requests, run these commands from the repository root and open `http://127.0.0.1:8734/demo.html`.
+
+```sh
+npm ci
+npm run preview:website
+```
+
+The GitHub Pages workflow assembles the same preview when publishing.
+
+The hosted demo streams *Hero* in two DASH resolutions. The control bar shows active HTTP requests, recent transfer rate, the percentage of the video buffered, and seconds ready to play. Studio → Quality controls prefetch, cache size and quality. Opening the built website from disk also starts adaptive Hero, using local bytes. The optional Wikimedia source is a single-quality WebM and uses browser buffering.
+
 Requirements: **Node.js 18+**.
 
 ```bash
