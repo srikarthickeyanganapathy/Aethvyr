@@ -268,7 +268,10 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         if (!extApi || !extApi.downloads || !extApi.downloads.download) { viaAnchor(); return Promise.resolve(false); }
         return new Promise((resolve, reject) => {
             let id = null;
+            let settled = false;
             const done = (error) => {
+                if (settled) return;
+                settled = true;
                 try { extApi.downloads.onChanged.removeListener(onChanged); } catch (_) { /* ignore */ }
                 URL.revokeObjectURL(url);
                 if (error) reject(new Error(error));
@@ -277,7 +280,11 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             const onChanged = (delta) => {
                 if (delta.id !== id || !delta.state) return;
                 if (delta.state.current === 'complete') done();
-                if (delta.state.current === 'interrupted') done('Browser download interrupted.');
+                if (delta.state.current === 'interrupted') interrupted(delta.error?.current);
+            };
+            const interrupted = reason => {
+                if (reason === 'USER_CANCELED') done('Browser download cancelled.');
+                else done(reason ? `Browser download interrupted (${reason}).` : 'Browser download interrupted.');
             };
             extApi.downloads.onChanged.addListener(onChanged);
             Promise.resolve(extApi.downloads.download({ url, filename: name, saveAs })).then((dlId) => {
@@ -285,12 +292,15 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 if (id == null) done('Browser download cancelled.');
                 else extApi.downloads.search({ id }).then(([item]) => {
                     if (item?.state === 'complete') done();
-                    else if (!item || item.state === 'interrupted') done('Browser download interrupted.');
+                    else if (!item || item.state === 'interrupted') interrupted(item?.error);
                 }).catch(() => { });
             }, (error) => {
+                if (settled) return;
                 if (/cancel|abort|user.canceled/i.test(error?.message || '')) { done('Browser download cancelled.'); return; }
+                try { viaAnchor(); }
+                catch (fallbackError) { done(fallbackError.message); return; }
+                settled = true;
                 try { extApi.downloads.onChanged.removeListener(onChanged); } catch (_) { /* ignore */ }
-                viaAnchor();
                 resolve(false);
             });
         });
@@ -724,8 +734,8 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 this.flushSettings(); // unsent edits first, so the file has them
                 const data = await S.buildBackup(extApi);
                 const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                downloadBlob(this.shadow, blob, S.backupFilename(), true);
-                this.announce('Settings backup saved', 'download');
+                const saved = await downloadBlob(this.shadow, blob, S.backupFilename(), true);
+                this.announce(saved ? 'Settings backup saved' : 'Settings backup sent to browser downloads', 'download');
             } catch (e) {
                 this.announce(`Backup failed: ${(e && e.message) || e}`, 'warn');
             }
@@ -3433,8 +3443,8 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 ctx.getImageData(0, 0, 1, 1); // throws now (not inside toBlob) on a tainted canvas
                 c.toBlob(blob => {
                     if (!blob) { this.announce('Screenshot failed', 'warn'); return; }
-                    downloadBlob(this.shadow, blob, `aethvyr-${fmtTime(v.currentTime).replace(/:/g, '-')}${withSubs ? '-subs' : ''}.png`, false);
-                    this.announce(withSubs ? 'Screenshot with subtitles saved' : 'Screenshot saved', 'camera');
+                    this.savePlayerDownload(blob, `aethvyr-${fmtTime(v.currentTime).replace(/:/g, '-')}${withSubs ? '-subs' : ''}.png`,
+                        withSubs ? 'Screenshot with subtitles' : 'Screenshot', 'camera', false);
                 }, 'image/png');
             } catch (e) {
                 this.announce('Screenshot blocked: cross-origin video without CORS', 'warn');
@@ -3536,8 +3546,8 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 }
                 const blob = await new Promise(res => c.toBlob(res, 'image/png'));
                 if (!blob) throw new Error('encode failed');
-                downloadBlob(this.shadow, blob, `aethvyr-burst-${fmtTime(v.currentTime).replace(/:/g, '-')}.png`, false);
-                this.announce('Burst contact sheet saved', 'burst');
+                await this.savePlayerDownload(blob, `aethvyr-burst-${fmtTime(v.currentTime).replace(/:/g, '-')}.png`,
+                    'Burst contact sheet', 'burst', false);
             } catch (e) {
                 this.announce('Burst blocked: cross-origin video without CORS', 'warn');
             } finally {
@@ -4112,8 +4122,16 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             // Times as heard in this video: the subtitle offset and speed are baked in.
             const srt = cues.map((c, i) => `${i + 1}\n${ts(this.cueMediaTime(c.start))} --> ${ts(this.cueMediaTime(c.end))}\n${c.text}\n`).join('\n');
             const name = `${safeFilename(this.$('.title').textContent || 'video')}.srt`;
-            downloadBlob(this.shadow, new Blob([srt], { type: 'application/x-subrip' }), name, true);
-            this.announce('Transcript saved as .srt', 'download');
+            return this.savePlayerDownload(new Blob([srt], { type: 'application/x-subrip' }), name, 'Transcript', 'download');
+        }
+
+        async savePlayerDownload(blob, name, label, icon, saveAs = true) {
+            try {
+                const saved = await downloadBlob(this.shadow, blob, name, saveAs);
+                this.announce(saved ? `${label} saved` : `${label} sent to browser downloads`, icon);
+            } catch (error) {
+                this.announce(error.message, 'warn');
+            }
         }
 
         /**

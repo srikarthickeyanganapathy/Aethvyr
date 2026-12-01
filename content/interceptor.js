@@ -13,6 +13,11 @@
  */
 (function () {
     'use strict';
+    // Challenge documents own their workers and network requests. Leave their
+    // native constructors and request arguments intact.
+    const { hostname, pathname } = window.location;
+    if (hostname === 'challenges.cloudflare.com' || pathname.startsWith('/cdn-cgi/challenge-platform/')) return;
+
     if (window.__VELOSTREAM_INTERCEPTOR__) return;
     Object.defineProperty(window, '__VELOSTREAM_INTERCEPTOR__', { value: true });
 

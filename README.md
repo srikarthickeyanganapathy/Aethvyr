@@ -31,7 +31,7 @@ Play supported streams and local files, tune the picture and sound, and pick up 
 | --- | --- |
 | ![Original Hero frame](website/assets/picture-original.png) | ![The same Hero frame processed by Aethvyr](website/assets/picture-enhanced.png) |
 
-**Dual subtitles.** Follow two tracks at once or search a transcript. The website preview shows the stacked layout and independent secondary styling in 2.10.5.
+**Dual subtitles.** Follow two tracks at once or search a transcript. In 2.10.6, the secondary track sits below the primary and has independent timing and styling controls.
 
 ![Hero scene used in the dual-subtitle and transcript showcase](website/assets/subtitle-showcase.jpg)
 
@@ -97,13 +97,13 @@ The full tour is in **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)**.
 
 ## Install
 
-Open **Assets** on the release for your version. For the first release, choose **v2.10.4**. The browser packages have `aethvyr` in their filenames. GitHub’s *Source code* archives are for building the project yourself. [Browse releases](https://github.com/srikarthickeyanganapathy/Aethvyr/releases)
+Open **Assets** on the [v2.10.6 release](https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v2.10.6) to find the browser packages. GitHub’s *Source code* archives are for building the project yourself.
 
 | Browser | File to choose | How to install |
 | --- | --- | --- |
-| Chrome, Brave or Edge on desktop | `aethvyr-chrome-2.10.4.zip` | Extract the ZIP into a folder you can keep. Open the browser’s extensions page, enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. |
-| Firefox on desktop | Mozilla-signed `aethvyr-firefox.xpi`, when offered | Open `about:addons`, click the gear icon, select **Install Add-on From File**, and choose the downloaded XPI. |
-| Firefox on desktop, temporary test | `aethvyr-firefox-2.10.4.zip` | Extract the ZIP. In `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select the extracted `manifest.json`. The temporary installation lasts until Firefox restarts. |
+| Chrome, Brave or Edge on desktop | `aethvyr-chrome-2.10.6.zip` | Extract the ZIP into a folder you can keep. Open the browser’s extensions page, enable **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. |
+| Firefox on desktop | `53131f870e6f4d9c948c-2.10.6.xpi` | Open `about:addons`, click the gear icon, select **Install Add-on From File**, and choose the downloaded XPI. |
+| Firefox on desktop, temporary test | `aethvyr-firefox-2.10.6.zip` | Extract the ZIP. In `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select the extracted `manifest.json`. The temporary installation lasts until Firefox restarts. |
 
 **Firefox for Android.** The extension targets Firefox 128 and later. For a signed XPI, follow Mozilla’s Android installation steps. Playback on the reported Anikoto stream still needs verification on a device. [Mozilla’s installation guide](https://extensionworkshop.com/documentation/publish/install-self-distributed/)
 

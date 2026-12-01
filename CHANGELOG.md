@@ -15,6 +15,11 @@ bug-fix-only updates the patch version.
 
 - Completed the Aethvyr visual identity with an orbital prism mark, light and dark artwork, a matching launch badge, and updated Studio and diagnostic labels.
 
+## [2.10.6] - 2026-12-01
+
+- Handle cancelled and interrupted downloads in the player. Screenshots, contact sheets, settings backups, and transcripts now report the browser outcome.
+- Leave Cloudflare challenge documents untouched by the media interceptor so Turnstile can use the browser's native worker and fetch APIs.
+
 ## [2.10.5] - 2026-11-30
 
 - Stack secondary subtitles below the primary track in the player, subtitle snapshots, and Picture-in-Picture. The captions menu offers independent delay, size, text colour, and background opacity for the second track.
