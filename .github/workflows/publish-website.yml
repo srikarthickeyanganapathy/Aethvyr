@@ -27,7 +27,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: node scripts/build-website-demo.mjs
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: website
       - uses: actions/deploy-pages@v4
