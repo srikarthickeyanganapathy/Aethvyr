@@ -13,7 +13,7 @@ Play supported streams and local files, tune the picture and sound, and pick up 
 
 [![Download Aethvyr](https://img.shields.io/badge/Download-GitHub%20Releases-4356bf?style=for-the-badge)](https://github.com/srikarthickeyanganapathy/Aethvyr/releases)
 
-[Installation](#install) · [First playback](#usage) · [Features](#features) · [Build from source](#build-from-source) · [Documentation](#documentation) · [Privacy](PRIVACY.md)
+[2.10.6 release notes](docs/releases/v2.10.6.md) · [Installation](#install) · [First playback](#usage) · [Features](#features) · [Build from source](#build-from-source) · [Documentation](#documentation) · [Privacy](PRIVACY.md)
 
 </div>
 
