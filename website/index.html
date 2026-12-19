@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Aethvyr is a browser video player with adaptive HLS buffering, picture controls, dual subtitles and a watch library.">
-  <meta name="theme-color" content="#fafbfe">
+
   <title>Aethvyr — A browser video player</title>
   <link rel="icon" href="assets/app.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Figtree:wght@400;500;700&amp;family=Noto+Sans+Tamil:wght@500;700&amp;display=swap">
   <link rel="stylesheet" href="styles.css">
   <script src="site.js" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="ico-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></symbol>
-    <symbol id="ico-down" viewBox="0 0 24 24"><path d="M12 4v13m-5-5 5 5 5-5M5 20h14"/></symbol>
+    <symbol id="ico-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></symbol>
     <symbol id="ico-split" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M12 4v16"/></symbol>
     <symbol id="ico-sound" viewBox="0 0 24 24"><path d="M3 10v4h4l4 4V6l-4 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
     <symbol id="ico-input" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1m3 0h1m3 0h1m3 0h.5M6 14h1m3 0h7"/></symbol>
@@ -28,16 +28,16 @@
     <nav class="shell nav" aria-label="Main navigation">
       <a class="brand" href="#main"><img src="assets/app.png" width="40" height="40" alt=""> Aethvyr</a>
       <div class="nav-links">
-        <a href="#picture">Picture</a><a href="#captions">Subtitles</a><a href="#library">Library</a><a href="#features">Features</a>
+        <a href="#picture">Picture</a><a href="#captions">Subtitles</a><a href="#library">Library</a><a href="#features">Controls</a>
       </div>
-      <a class="button compact" href="#download">Download <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
+      <a class="button compact" href="#download">Download <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
     </nav>
   </header>
 
   <main id="main">
     <section class="hero shell" aria-labelledby="hero-title">
       <div class="intro">
-        <a class="version" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v2.10.6"><strong>v2.10.6</strong> Release notes →</a>
+        <a class="version" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v2.10.6"><strong>v2.10.6</strong> Release notes <svg class="mark forward" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
         <h1 id="hero-title">Your browser.<br><span>Your player.</span></h1>
         <p>Watch web streams and local videos in one player. Fine-tune the picture, read two subtitle tracks and pick up where you left off.</p>
         <div class="hero-actions">
@@ -57,21 +57,20 @@
       </div>
     </section>
     <nav class="quick shell" aria-label="Explore Aethvyr">
-      <a href="#picture"><svg class="icon" aria-hidden="true"><use href="#ico-split"></use></svg>Compare picture</a>
+      <a href="#picture"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 3v18M4 16l4-5 4 4M7 8h.1"/></svg>Picture</a>
       <a href="#captions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 12h4m4 0h4M6 16h12"/></svg>Dual subtitles</a>
-      <a href="#library"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 10h9M3 15h6m6-5 6 5-6 5z"/></svg>Watch library</a>
-      <a href="#features"><svg class="icon" aria-hidden="true"><use href="#ico-buffer"></use></svg>All features</a>
+      <a href="#library"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 10h9M3 15h6m6-5 6 5-6 5z"/></svg>Library</a>
+      <a href="#features"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>Controls</a>
     </nav>
     <section class="chapter shell" id="picture" aria-labelledby="picture-title">
       <div class="chapter-heading">
         <div><p class="eyebrow">PICTURE</p><h2 id="picture-title">Compare picture detail</h2></div>
         <p>Aethvyr Studio can show the original beside the enhanced picture. Drag the divider across the hairline and skyline to compare edge detail.</p>
       </div>
+      <div class="picture-key" aria-hidden="true"><span>Original</span><span>Enhanced</span></div>
       <figure class="comparison" id="comparison">
         <img loading="lazy" src="assets/picture-enhanced.png" width="2556" height="1069" alt="Enhanced frame from Hero showing a red-haired character against a city skyline">
         <div class="original" aria-hidden="true"><img loading="lazy" src="assets/picture-original.png" width="2557" height="1071" alt=""></div>
-        <span class="picture-label left">Original</span>
-        <span class="picture-label right">Enhanced</span>
         <span class="divider" aria-hidden="true"><span><svg class="icon"><use href="#ico-split"></use></svg></span></span>
         <input type="range" value="50" min="0" max="100" aria-label="Split between the original and enhanced frames">
       </figure>
@@ -96,7 +95,7 @@
         </figure>
         <p class="media-credit">Frame from <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Aethvyr added the sample captions and transcript.</p>
         <details class="screenshot">
-          <summary>Try transcript search</summary>
+          <summary>Try transcript search<svg class="mark chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
           <figure class="transcript-preview">
             <img src="assets/subtitle-showcase.jpg" width="1440" height="600" loading="lazy" alt="Frame from Hero showing two figures in a dark mountain pass">
             <div class="transcript-example">
@@ -122,7 +121,7 @@
         <p>Resume from Continue Watching, or arrange episodes in the playback queue. The Library also holds favorites, bookmarks, and saved exports.</p>
       </div>
       <figure class="product-shot">
-        <img src="assets/library-queue.png" width="2559" height="1498" loading="lazy" alt="Aethvyr Library showing two queued videos and controls to play, reorder, or remove them">
+        <a href="assets/library-queue.png" aria-label="Open full-size library screenshot"><img src="assets/library-queue.png" width="2559" height="1498" loading="lazy" alt="Aethvyr Library showing two queued videos and controls to play, reorder, or remove them"><span>View full size <svg class="mark external" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></span></a>
         <figcaption>Playback queue in Aethvyr Library. Use <strong>Move up</strong> or <strong>Move down</strong> to change what plays next.</figcaption>
       </figure>
     </section>
@@ -161,7 +160,7 @@
         <figure class="feature-plate">
           <h3><svg class="icon" aria-hidden="true"><use href="#ico-input"></use></svg> Shortcuts and gestures</h3>
           <div class="schematic input-example" aria-label="Example: keyboard seek, a tap to pause, and touch scrubbing">
-            <div><kbd>←</kbd><kbd>→</kbd><span>Seek</span></div>
+            <div><kbd aria-label="Left"><svg class="mark left" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></kbd><kbd aria-label="Right"><svg class="mark forward" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></kbd><span>Seek</span></div>
             <div><kbd>Space</kbd><span>Play / pause</span></div>
             <div><span class="gesture-track" aria-hidden="true"></span><span>Touch scrub</span></div>
           </div>
@@ -211,7 +210,7 @@
         <div class="benchmark-row"><span>Priority on</span><meter min="0" max="1500" value="610" aria-label="Priority on, 610 milliseconds">610 ms</meter><strong>610 ms</strong></div>
         <figcaption>Both runs used Aethvyr and changed one scheduler setting. These are controlled fixture results. <a href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/docs/PHASE4-ENGINE.md">Benchmark method and results</a></figcaption>
       </figure>
-      <a class="text-link" href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/docs/USER_GUIDE.md">Read the full user guide ↗</a>
+      <a class="text-link" href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/docs/USER_GUIDE.md">Read the full user guide <svg class="mark external" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
     </section>
 
     <section class="shell chapter download" id="download" aria-labelledby="download-title">
@@ -221,12 +220,12 @@
         <article>
           <h3>Chrome, Edge &amp; Brave</h3>
           <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v2.10.6/aethvyr-chrome-2.10.6.zip">Download ZIP <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
-          <details><summary>Installation steps</summary><ol><li>Extract the ZIP into a folder you can keep.</li><li>Open your browser’s Extensions page and turn on Developer mode.</li><li>Choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</li></ol></details>
+          <details><summary>Installation steps<svg class="mark chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary><ol><li>Extract the ZIP into a folder you can keep.</li><li>Open your browser’s Extensions page and turn on Developer mode.</li><li>Choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</li></ol></details>
         </article>
         <article>
           <h3>Firefox</h3>
           <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v2.10.6/53131f870e6f4d9c948c-2.10.6.xpi">Download XPI <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
-          <details><summary>Installation steps</summary><ol><li>Download the XPI and open <code>about:addons</code>.</li><li>From the gear menu, choose <strong>Install Add-on From File</strong>.</li><li>Select the XPI and confirm.</li></ol><a href="https://extensionworkshop.com/documentation/publish/install-self-distributed/#install-add-on-from-file-on-android">Firefox for Android instructions ↗</a></details>
+          <details><summary>Installation steps<svg class="mark chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary><ol><li>Download the XPI and open <code>about:addons</code>.</li><li>From the gear menu, choose <strong>Install Add-on From File</strong>.</li><li>Select the XPI and confirm.</li></ol><a href="https://extensionworkshop.com/documentation/publish/install-self-distributed/#install-add-on-from-file-on-android">Firefox for Android instructions <svg class="mark external" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a></details>
         </article>
       </div>
       <p class="first-run">If prompted, grant website access in the popup. Refresh the video tab, start the video, and select <strong>Play in Aethvyr</strong>.</p>
