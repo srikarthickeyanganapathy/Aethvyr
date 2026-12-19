@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Aethvyr is a browser video player with adaptive HLS buffering, picture controls, dual subtitles and a watch library.">
-  <meta name="theme-color" content="#f5f5f7">
+  <meta name="theme-color" content="#fafbfe">
   <title>Aethvyr — A browser video player</title>
-  <link rel="icon" href="assets/icon.svg">
+  <link rel="icon" href="assets/app.png">
   <link rel="stylesheet" href="styles.css">
   <script src="site.js" defer></script>
 </head>
@@ -26,39 +26,50 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="header">
     <nav class="shell nav" aria-label="Main navigation">
-      <a class="brand" href="#main"><img src="assets/icon.svg" width="27" height="27" alt=""> Aethvyr</a>
+      <a class="brand" href="#main"><img src="assets/app.png" width="40" height="40" alt=""> Aethvyr</a>
       <div class="nav-links">
-        <a href="#picture">Picture</a><a href="#captions">Subtitles</a><a href="#library">Library</a><a href="#features">More features</a>
+        <a href="#picture">Picture</a><a href="#captions">Subtitles</a><a href="#library">Library</a><a href="#features">Features</a>
       </div>
-      <a class="button compact" href="#download">Get Aethvyr <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
+      <a class="button compact" href="#download">Download <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
     </nav>
   </header>
 
   <main id="main">
     <section class="hero shell" aria-labelledby="hero-title">
-      <h1 id="hero-title">Your browser.<br>Your video player.</h1>
-      <p>Play supported web streams and local files. Aethvyr prefetches upcoming HLS segments, <br class="desktop">offers subtitle controls, and saves your place in the Library.</p>
-      <div class="hero-actions">
-        <a class="button" href="#download">Get Aethvyr <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
-        <a class="text-link" href="demo.html">Try the online player <svg class="icon" aria-hidden="true"><use href="#ico-arrow"></use></svg></a>
+      <div class="intro">
+        <a class="version" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v2.10.6"><strong>v2.10.6</strong> Release notes →</a>
+        <h1 id="hero-title">Your browser.<br><span>Your player.</span></h1>
+        <p>Watch web streams and local videos in one player. Fine-tune the picture, read two subtitle tracks and pick up where you left off.</p>
+        <div class="hero-actions">
+          <a class="button" href="#download"><svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg>Get Aethvyr</a>
+          <a class="button secondary" href="demo.html"><svg class="icon" aria-hidden="true"><use href="#ico-play"></use></svg>Try the player</a>
+        </div>
+        <p class="platform-note">Free extension for Chrome, Edge, Brave and Firefox</p>
       </div>
+      <div class="preview">
       <figure class="hero-frame">
         <a href="#demo" aria-label="Watch the Aethvyr player demo">
           <img src="assets/controls-poster.jpg" width="1440" height="840" alt="Aethvyr playing Hero with the Studio colour controls open">
-          <span class="play" aria-hidden="true"><svg class="icon"><use href="#ico-play"></use></svg></span>
+          <span class="play" aria-hidden="true"><svg class="icon"><use href="#ico-play"></use></svg>Watch demo</span>
         </a>
       </figure>
       <p class="media-credit">Player screenshot with a frame from <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+      </div>
     </section>
-
+    <nav class="quick shell" aria-label="Explore Aethvyr">
+      <a href="#picture"><svg class="icon" aria-hidden="true"><use href="#ico-split"></use></svg>Compare picture</a>
+      <a href="#captions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 12h4m4 0h4M6 16h12"/></svg>Dual subtitles</a>
+      <a href="#library"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 10h9M3 15h6m6-5 6 5-6 5z"/></svg>Watch library</a>
+      <a href="#features"><svg class="icon" aria-hidden="true"><use href="#ico-buffer"></use></svg>All features</a>
+    </nav>
     <section class="chapter shell" id="picture" aria-labelledby="picture-title">
       <div class="chapter-heading">
-        <div><p class="eyebrow">PICTURE</p><h2 id="picture-title">Compare in place.</h2></div>
+        <div><p class="eyebrow">PICTURE</p><h2 id="picture-title">Compare picture detail</h2></div>
         <p>Aethvyr Studio can show the original beside the enhanced picture. Drag the divider across the hairline and skyline to compare edge detail.</p>
       </div>
       <figure class="comparison" id="comparison">
-        <img src="assets/picture-enhanced.png" width="2556" height="1069" alt="Enhanced frame from Hero showing a red-haired character against a city skyline">
-        <div class="original" aria-hidden="true"><img src="assets/picture-original.png" width="2557" height="1071" alt=""></div>
+        <img loading="lazy" src="assets/picture-enhanced.png" width="2556" height="1069" alt="Enhanced frame from Hero showing a red-haired character against a city skyline">
+        <div class="original" aria-hidden="true"><img loading="lazy" src="assets/picture-original.png" width="2557" height="1071" alt=""></div>
         <span class="picture-label left">Original</span>
         <span class="picture-label right">Enhanced</span>
         <span class="divider" aria-hidden="true"><span><svg class="icon"><use href="#ico-split"></use></svg></span></span>
@@ -131,7 +142,7 @@
 
     <section class="shell chapter" id="features" aria-labelledby="features-title">
       <div class="chapter-heading">
-        <div><p class="eyebrow">MORE FEATURES</p><h2 id="features-title">Playback, access, and control.</h2></div>
+        <div><p class="eyebrow">MORE FEATURES</p><h2 id="features-title">Playback controls</h2></div>
         <p>Play supported HLS and DASH streams or open local MP4 and WebM files. Playback depends on browser codecs and site access. DRM-protected streams require the site’s own player. Studio includes audio presets, remappable controls, and export tools.</p>
       </div>
       <div class="feature-atlas">
@@ -178,7 +189,7 @@
           <div class="schematic file-example" aria-label="An MP4 or WebM video and an SRT or VTT subtitle file open in Aethvyr">
             <span class="file-type">MP4 / WebM</span><span aria-hidden="true">+</span><span class="file-type">SRT / VTT</span>
             <svg class="icon file-arrow" aria-hidden="true"><use href="#ico-down"></use></svg>
-            <span class="file-player"><img src="assets/icon.svg" width="22" height="22" alt=""> Aethvyr</span>
+            <span class="file-player"><img src="assets/app.png" width="22" height="22" alt=""> Aethvyr</span>
           </div>
           <figcaption>Open a video from your device and load a separate subtitle file from the Captions menu.</figcaption>
         </figure>
@@ -204,7 +215,7 @@
     </section>
 
     <section class="shell chapter download" id="download" aria-labelledby="download-title">
-      <h2 id="download-title">Get Aethvyr.</h2>
+      <h2 id="download-title">Choose your browser</h2>
       <p>Version 2.10.6 · Free and open source</p>
       <div class="platforms">
         <article>
@@ -224,8 +235,8 @@
   </main>
 
   <footer class="shell footer">
-    <a class="brand" href="#main"><img src="assets/icon.svg" width="25" height="25" alt=""> Aethvyr</a>
-    <div><a href="https://github.com/srikarthickeyanganapathy/Aethvyr">GitHub</a><a href="https://github.com/srikarthickeyanganapathy/Aethvyr/issues">Support</a><a href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/PRIVACY.md">Privacy</a></div>
+    <a class="brand" href="#main"><img src="assets/app.png" width="25" height="25" alt=""> Aethvyr</a>
+    <div><a class="sibling" href="https://srikarthickeyanganapathy.github.io/LaptopToSmartTV/"><img src="assets/momtv.png" width="26" height="26" alt="">MOM TV</a><a href="https://github.com/srikarthickeyanganapathy/Aethvyr">GitHub</a><a href="https://github.com/srikarthickeyanganapathy/Aethvyr/issues">Support</a><a href="https://github.com/srikarthickeyanganapathy/Aethvyr/blob/main/PRIVACY.md">Privacy</a></div>
   </footer>
 </body>
 </html>
