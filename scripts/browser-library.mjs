@@ -52,3 +52,33 @@ export async function verifyLibrary({browser, library, site, until, screenshot})
     await screenshot(browser,library,'phase4-vault.png');
     console.log('Phase 4 Library UI: added three episodes, reordered and removed entries, restored queue and repeat after reload, opened episode list, changed layout, enabled statistics and selected a Vault job.');
 }
+
+export async function verifyNavigation(browser, library, until) {
+    const {call, evaluate, page, base} = browser;
+    const read = expr => evaluate(library, expr);
+    const resize = (session, width) => call('Emulation.setDeviceMetricsOverride',
+        {width, height: 740, deviceScaleFactor: 1, mobile: false}, session);
+    await until(() => read('document.querySelector("#view").innerText.includes("Fixture")'), 'fixture');
+    await read('document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"/",bubbles:true}))');
+    assert.equal(await read('document.activeElement.id'), 'search');
+    await read('document.activeElement.value="Cue"; document.activeElement.dispatchEvent(new Event("input"))');
+    await until(() => read('!document.querySelector("#reset-filters").hidden'), 'bookmark query');
+    assert.ok(await read('document.querySelector("#view").innerText.includes("Fixture")'));
+    await read('document.querySelector("#watch-progress").value="done"; document.querySelector("#watch-progress").dispatchEvent(new Event("change"))');
+    assert.ok(await read('!!document.querySelector("[data-action=clear-search]")'));
+    await read('document.querySelector("[data-action=clear-search]").click()');
+    assert.deepEqual(await read('[document.activeElement.id,document.activeElement.value,document.querySelector("#watch-progress").value]'), ['search','','']);
+    for (const width of [320, 768, 1280]) {
+        await resize(library, width);
+        assert.ok(await read('document.documentElement.scrollWidth <= innerWidth'), 'Library overflow at '+width);
+    }
+    await call('Emulation.clearDeviceMetricsOverride',{},library);
+    const popup = await page(base + '/popup/popup.html');
+    await resize(popup,360);
+    await evaluate(popup,'document.querySelector("[data-panel]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight"}))');
+    assert.equal(await evaluate(popup,'document.activeElement.dataset.panel'), 'activity-panel');
+    assert.ok(await evaluate(popup,'!document.querySelector("#activity-panel").hidden && document.documentElement.scrollWidth <= innerWidth'));
+    const {targetInfo} = await call('Target.getTargetInfo', {}, popup);
+    await call('Target.closeTarget', {targetId: targetInfo.targetId});
+    console.log('Library filters, keyboard navigation and responsive widths passed.');
+}

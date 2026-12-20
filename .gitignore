@@ -15,3 +15,7 @@ FEATURES.md
 
 # Shared player files assembled for the website preview
 website/player-runtime/
+
+# Local playback comparisons and generated release checksums
+/comparison/
+/dist/SHA256SUMS

@@ -49,7 +49,7 @@ test('Aethvyr restores and re-exports a Velostream backup with its original stor
     const api = { storage: { local } };
     const legacy = {
         app: 'velostream', version: 2, settings: { maxWorkers: 3 },
-        bookmarks: { fs_bm_episode: [{ t: 17, label: 'Return here' }] },
+        bookmarks: { fs_bm_episode: [{ t: 17, label: 'Return here' }, { t: 20, end: 23.45, label: 'Loop' }] },
         history: { episode: { title: 'Episode', url: 'https://example.test/video.mp4', t: 17, updatedAt: 10 } },
         library: { favorites: ['episode'], collections: [] }
     };
@@ -81,7 +81,11 @@ test('sync round trip merges newer positions without replacing local stream URLs
         await ctl.whenIdle();
         return ctl;
     };
-    const source = await start(local(25, 3000));
+    const first = local(25, 3000);
+    first.data.fs_bm_episode = [{ t: 4.12, end: 9.78, label: 'Loop' }];
+    first.data.fs_settings.filterPresets = [{name:'Reading',values:{brightness:110},
+        setup:{shader:'directional',audio:{preset:'voice'},subtitles:{size:115},privateUrl:signed}}];
+    const source = await start(first);
     await source.syncNow();
     assert.equal(remote.data.vs_meta.v, 3);
     assert.equal(remote.data.vs_meta.s.hist.n, 1);
@@ -91,6 +95,11 @@ test('sync round trip merges newer positions without replacing local stream URLs
     assert.equal(target.data[S.HISTORY_KEY].episode.url, signed);
     const freshDevice = memoryStorage({ [S.SETTINGS_KEY]: { syncEnabled: true } });
     await start(freshDevice);
+    assert.deepEqual(freshDevice.data.fs_bm_episode, first.data.fs_bm_episode);
+    const profile = freshDevice.data[S.SETTINGS_KEY].filterPresets[0];
+    assert.equal(profile.setup.audio.preset,'voice');
+    assert.equal(profile.setup.subtitles.size,115);
+    assert.equal(profile.setup.privateUrl,undefined);
     assert.equal(freshDevice.data[S.HISTORY_KEY].episode.url, '');
     assert.equal(freshDevice.data[S.HISTORY_KEY].episode.page, 'https://example.test/show/1');
 });

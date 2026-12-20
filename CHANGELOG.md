@@ -7,6 +7,13 @@ bug-fix-only updates the patch version.
 
 ## Unreleased
 
+## [3.0.0] - 2026-12-21
+
+- Compare video effects in Display, including Detail 2×, Lanczos, noise reduction and experimental motion smoothing.
+- Create and update personal playback profiles for picture, audio and subtitles.
+- Save A–B loops, navigate subtitle lines and use local translation on supported browsers.
+- Use the revised settings and caption panels on small screens. Mobile GPU processing adjusts to source dimensions and device limits.
+
 - Expanded Aethvyr Insight diagnostics with transport request counts, cache hit rate, retry totals, and clearer timing labels. Diagnostic reports use a versioned allowlist.
 - Added a basic playback retry that disables video effects for the player session.
 - Added a Windows Edge integration check and refreshed candidate store materials.

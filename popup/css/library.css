@@ -227,3 +227,35 @@ body.hc .lib-dialog { border: 2px solid #fff; }
 [data-episode-edit] label { display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr); align-items: center; gap: .5rem; }
 [data-episode-edit] :is(input,select) { min-width: 0; width: 100%; }
 .series-episodes + h4 { margin-block-start: 1rem; }
+
+.lib-toolbar {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--card);
+}
+.lib-search { background: var(--fill); padding-right: 12px; }
+.lib-search kbd {
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 2px 7px;
+    color: var(--text-2);
+}
+.lib-refine {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+}
+.lib-refine label:last-child { display: flex; align-items: center; gap: 6px; margin-left: auto; min-height: 44px; }
+#list-layout[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.lib-toolbar .btn { min-height: 44px; }
+@media (max-width: 760px) {
+    .lib-search { flex-basis: 100%; }
+    .lib-toolbar .lib-sort { flex: 1 1 130px; }
+    .lib-toolbar .lib-sort select { min-width: 0; max-width: none; }
+    .lib-refine label:last-child { margin-left: 0; }
+}
+@media (pointer: coarse) { .lib-search kbd { display: none; } }

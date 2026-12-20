@@ -1,3 +1,4 @@
+import { DetailPipeline, detailFragment } from './detail-pipeline.js';
 import { PortClient } from './port-client.js';
 import { VAULT_PORT } from '../common/ports.js';
 import { clamp } from './numbers.js';
@@ -437,10 +438,10 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         const dock = container.querySelector('.deck').getBoundingClientRect();
         const anchor = trigger?.getBoundingClientRect();
         const width = popover.offsetWidth;
-        const preferredHeight = Math.min(bounds.height * .7, 560);
+        const preferredHeight = bounds.height < 420 ? bounds.height - margin * 2 : Math.min(bounds.height * .7, 560);
         const above = dock.top - bounds.top - margin * 2;
         const below = bounds.bottom - (anchor?.bottom ?? bounds.bottom) - margin * 2;
-        const centered = !anchor || Math.max(above, below) < 96;
+        const centered = !anchor || Math.max(above, below) < Math.min(250, preferredHeight);
         const placeAbove = !centered && above >= below;
         const height = Math.max(0, Math.min(preferredHeight, centered ? bounds.height - margin * 2 : placeAbove ? above : below));
         popover.style.maxHeight = height + 'px';
@@ -486,7 +487,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.clip = { start: null, end: null };
             this.bookmarks = [];
             this.filters = { ...DEFAULT_FILTERS };
-            this.xf = { zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false };
+            this.xf = { zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false, flipY: false };
             this.fit = 'contain';
             this.locked = false;
             this.audioOnly = false;
@@ -497,7 +498,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.recordingSince = 0;
             this.showRemaining = false;
             this.popKind = null;
-            this.studioTab = 'quality';
+            this.studioTab = this.mobileGraphics() ? 'display' : 'quality';
             this.sleep = null;
             this.sleepPausedPrefetch = false;
             this.smart = { darkSince: 0, boostFrom: null, blocked: false };
@@ -1592,6 +1593,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         /** Pro EQ / GPU buttons open Studio straight on their tab (a second click closes it). */
         openStudioTab(tab, btn) {
             if (this.popKind === 'studio' && this.popButton === btn && this.studioTab === tab) { this.closePopover(true); return; }
+            if (tab === 'display') this.displaySections = new Set(['graphics']);
             this.studioTab = tab;
             this.openPopover('studio', btn);
         }
@@ -1936,16 +1938,22 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                     // The Audio tab's "blocked by CORS" hint / disabled controls depend on it.
                     if (this.popKind === 'studio' && this.studioTab === 'audio') this.refreshPopover();
                 }
-                if (this.settings?.shader === 'auto') this.applyFilters();
+                this.updateSourceShader();
                 this.layoutVideo(); this.updateQualityBadge(); this.renderMarks();
             });
             media('durationchange', () => this.renderMarks());
-            media('resize', () => { this.layoutVideo(); this.updateQualityBadge(); });
+            media('resize', () => { this.updateSourceShader(); this.layoutVideo(); this.updateQualityBadge(); });
             media('encrypted', () => { this.protectedSource = true; this.destroyGpu(); });
             media('emptied', () => { this.protectedSource = false; });
             media('seeked', () => { this.subs.render(v.currentTime); if (this.gpu) this.gpu.renderOnce(); this.updateAmbient(true); this.saveHistory(true); });
             media('loadeddata', () => { if (this.gpu) this.gpu.renderOnce(); });
-            this.listen(document, 'visibilitychange', () => { if (!document.hidden && this.gpu && this.gpu.active && !v.paused && !this.audioOnly) this.gpu.start(); });
+            this.listen(document, 'visibilitychange', () => {
+                if (!this.gpu) return;
+                if (document.hidden) { this.gpu.stop(); return; }
+                if (this.audioOnly || !this.gpu.active) return;
+                this.layoutVideo();
+                if (!v.paused) this.gpu.start();
+            });
             media('enterpictureinpicture', () => this.$('.btn-pip').setAttribute('aria-pressed', 'true'));
             media('leavepictureinpicture', () => this.$('.btn-pip').setAttribute('aria-pressed', 'false'));
             media('error', () => {
@@ -2956,8 +2964,8 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             vb.style.left = `${(W - bw) / 2}px`;
             vb.style.top = `${(H - bh) / 2}px`;
             this.video.style.objectFit = fit;
-            const { zoom, panX, panY, rotate, flip } = this.xf;
-            vb.style.transform = `translate(${panX}px, ${panY}px) rotate(${rotate}deg) scale(${zoom * (flip ? -1 : 1)}, ${zoom})`;
+            const { zoom, panX, panY, rotate, flip, flipY } = this.xf;
+            vb.style.transform = `translate(${panX}px, ${panY}px) rotate(${rotate}deg) scale(${zoom * (flip ? -1 : 1)}, ${zoom * (flipY ? -1 : 1)})`;
             // Always keep the canvas rect current (also while the GL context is lost, so a restore
             // renders in the right place); layout() only renders when the pipeline is active.
             if (this.gpu) this.gpu.layout(bw, bh, fit);
@@ -3005,11 +3013,30 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         }
 
         /** The GPU preset in effect: the Studio choice, or CAS when only the sharpness slider is used. */
+        updateSourceShader() {
+            if (this.settings && (this.settings.shader !== 'off' || this.gpu)) this.applyFilters();
+        }
+
+        mobileGraphics() {
+            return /Android/i.test(navigator.userAgent) ||
+                (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700);
+        }
+
         effectiveShader() {
+            this.graphicsNote = '';
+            const result = this.requestedShader();
+            if (!this.settings || !this.mobileGraphics()) return result;
+            const budget = window.VelostreamShared.mobileGraphicsBudget(result.preset, this.settings.hwTier,
+                this.video.videoWidth, this.video.videoHeight, this.settings.maxRenderRes);
+            if (budget.preset !== result.preset) this.graphicsNote = 'Mobile fallback · ';
+            return { ...result, preset: budget.preset, maxHeight: Math.min(result.maxHeight || Infinity, budget.maxHeight) };
+        }
+
+        requestedShader() {
             if (!this.settings || this.gpuBlocked || this.graphicsOriginal) return { preset: 'off', strength: 0 };
             if (this.gpuOverride === 'off') return { preset: 'off', strength: 0 };
             const chosen = this.gpuOverride || this.settings.shader || 'off';
-            const mobile = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700;
+            const mobile = this.mobileGraphics();
             if (chosen === 'auto') {
                 if (this.settings.resourceProfile === 'eco') return { preset: 'off', strength: 0 };
                 const hardware = this.graphicsHardware ||= this.detectHardwareTier();
@@ -3017,8 +3044,19 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 const budget = window.VelostreamShared.graphicsBudget(hardware.tier, mobile, this.video.videoHeight);
                 return { preset: budget.preset, strength: this.settings.shaderStrength, maxHeight: budget.maxHeight, mobile };
             }
+            if (chosen === 'detail') {
+                const cap = Math.min(2160, this.settings.maxRenderRes || 2160);
+                if (this.settings.resourceProfile === 'eco') return { preset:'off', strength:0 };
+                if (this.video.videoWidth > 1920 || this.video.videoHeight * 2 > cap)
+                    return { preset:'directional', strength:this.settings.shaderStrength };
+                return { preset:'detail', strength:100, maxHeight:cap };
+            }
+            if (chosen === 'motion') {
+                if (!this.video.requestVideoFrameCallback || this.video.videoWidth > 1920 || this.video.videoHeight > 1080 ||
+                    this.settings.resourceProfile === 'eco') return { preset: 'off', strength: 0 };
+                return { preset: 'motion', strength: 100, maxHeight: 1080 };
+            }
             if (chosen === 'natural') return { preset: 'cas', strength: this.settings.shaderStrength * 0.35, maxHeight: 1080 };
-            if (chosen === 'color') return { preset: 'off', strength: 0 };
             if (chosen !== 'off') {
                 const maxHeight = mobile ? (this.settings.hwTier === 'low' ? 720 : 1080) : undefined;
                 return { preset: chosen, strength: this.settings.shaderStrength, maxHeight };
@@ -3052,7 +3090,9 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 return;
             }
             const want = this.effectiveShader();
-            const color = this.gpuBlocked || this.graphicsOriginal || this.gpuOverride === 'off' ? null : this.gpuColor();
+            const color = (this.graphicsNote && want.preset === 'off') || this.gpuBlocked || this.graphicsOriginal || this.gpuOverride === 'off' ? null : this.gpuColor();
+            const detail = want.preset === 'detail' && !!navigator.gpu && !this.detailUseGL && !color;
+            if (this.gpu && (this.gpu instanceof DetailPipeline) !== detail) this.destroyGpu();
             if (want.preset === 'off' && !color && !this.gpu) return;
             if (!this.gpu) {
                 if (!window.VelostreamShaders || !this.glCanvas) { this.gpuBlocked = 'unavailable'; return; }
@@ -3066,11 +3106,19 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                     this.glCanvas = c;
                 }
                 this.glCanvasUsed = true;
-                this.gpu =new window.VelostreamShaders.VideoShaderPipeline(this.video, this.glCanvas, {
-                    onStepDown: (to) => {
-                        const names = { cas: 'Fast Sharpen', off: 'Off', anime4k: 'Anime4K (fast)' };
+                const Pipeline = detail ? DetailPipeline : window.VelostreamShaders.VideoShaderPipeline;
+                this.gpu = new Pipeline(this.video, this.glCanvas, {
+                    detailFragment,
+                    onDetailFallback: () => {
+                        this.detailUseGL = true;
+                        this.destroyGpu();
+                        this.applyFilters();
+                        this.refreshPopover();
+                    },
+                    onStepDown: (to, reason) => {
+                        const names = { directional: 'Edge-directed upscale', cas: 'Fast Sharpen', off: 'Off', anime4k: 'Anime4K (fast)' };
                         this.gpuOverride = to;   // this session only; the saved choice is kept
-                        this.island('studio', `GPU load high · Stepped down to ${names[to] || to}`, null, 3500);
+                        this.island('studio', `${to === 'directional' && reason ? reason : 'GPU load high'} · Stepped down to ${names[to] || to}`, null, 3500);
                         this.applyFilters();
                         this.refreshPopover();
                     },
@@ -3084,7 +3132,12 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                     }
                 });
             }
-            const on = this.gpu.configure({ preset: want.preset, strength: want.strength, maxRenderRes: Math.min(this.settings.maxRenderRes || 2160, want.maxHeight || Infinity), color: color || {} });
+            const config = { preset: want.preset, strength: want.strength, maxRenderRes: Math.min(this.settings.maxRenderRes || 2160, want.maxHeight || Infinity), color: color || {} };
+            const key = JSON.stringify(config);
+            if (this.gpu.lastConfig === key && this.gpu.active && this.gpu.preset === config.preset) return;
+            this.gpu.lastConfig = key;
+            this.gpu.mobile = this.mobileGraphics();
+            const on = this.gpu.configure(config);
             this.vbox.classList.toggle('gl-on', on);
             if (on) {
                 this.layoutVideo();
@@ -4197,6 +4250,10 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         }
 
         onSecond() {
+            if (this.popKind === 'studio' && this.studioTab === 'display') {
+                const status = this.pop.querySelector('#gpu-status');
+                if (status) status.textContent = this.graphicsStatus();
+            }
             this.secondTick++;
             const diagnostic = this.diagnostics;
             if (diagnostic.started !== undefined) {
@@ -5063,7 +5120,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 case 'pip': this.togglePip(); break;
                 case 'mute': this.toggleMute(); break;
                 case 'resetZoom':
-                    this.xf = { zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false };
+                    this.xf = { zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false, flipY: false };
                     this.fit = 'contain';
                     this.layoutVideo();
                     this.announce('Transform reset', 'expand');
@@ -5224,12 +5281,12 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
             this.popKind = kind;
             this.popButton = button;
             const p = this.pop;
-            p.className = `popover glass elevated open${kind === 'studio' || kind === 'captions' ? ' wide' : ''}${kind === 'studio' ? ' studio' : ''}${kind === 'help' ? ' center' : ''}`;
+            p.className = `popover glass elevated open${kind === 'studio' || kind === 'captions' ? ' wide' : ''}${kind === 'studio' ? ' studio' : kind === 'captions' ? ' captions' : ''}${kind === 'help' ? ' center' : ''}`;
             p.setAttribute('aria-hidden', 'false');
             if (button) button.setAttribute('aria-expanded', 'true');
             this.renderPopover();
             this.positionPopover();
-            const first = p.querySelector('[aria-checked="true"]') || p.querySelector('[role="tab"][aria-selected="true"]') || this.focusables(p)[0];
+            const first = p.querySelector('[role="tab"][aria-selected="true"]') || p.querySelector('[role="menu"] [aria-checked="true"]') || this.focusables(p)[0];
             if (first) first.focus({ preventScroll: true });
             this.showControls(true);
         }
@@ -5289,7 +5346,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
 
         renderPopover() {
             const kind = this.popKind;
-            const titles = { speed: 'Playback Speed', captions: 'Subtitles & Audio', studio: 'Aethvyr Studio', help: 'Shortcuts & Gestures' };
+            const titles = { speed: 'Playback Speed', captions: 'Captions & audio', studio: 'Settings', help: 'Shortcuts & Gestures' };
             const body = {
                 speed: () => this.popSpeed(),
                 captions: () => this.popCaptions(),
@@ -5303,11 +5360,14 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 '<a class="pillbtn pop-guide" href="../popup/guide.html" target="_blank" rel="noopener">Feature guide</a>' : '';
             setHTML(this.pop, `<div class="pop-head"><h2 id="fs-pop-title">${titles[kind]}</h2>${guide}<button type="button" class="ib pop-close" aria-label="Close ${titles[kind]}">${icon('close', 18)}</button></div><div class="pop-body">${body}</div>`);
             this.pop.querySelector('.pop-close').addEventListener('click', () => this.closePopover(true));
+            for (const button of this.pop.querySelectorAll('[data-accent]')) {
+                button.firstElementChild.style.backgroundColor = ACCENTS[button.dataset.accent].fill;
+            }
             this.bindPopover(kind);
             for (const section of this.pop.querySelectorAll('[data-display-section]')) {
                 section.addEventListener('toggle', () => {
                     if (!section.isConnected) return;
-                    this.displaySections = new Set([...this.pop.querySelectorAll('[data-display-section][open]')].map(el => el.dataset.displaySection));
+                    this[this.sectionKey()] = new Set([...this.pop.querySelectorAll('[data-display-section][open]')].map(el => el.dataset.displaySection));
                     this.positionPopover();
                 });
             }
@@ -5325,7 +5385,7 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
         popCaptions() {
             const st = this.settings.subtitles;
             const tracks = this.textTracks();
-            let html = '<div class="section-label" id="lbl-subs">Subtitles</div><div role="menu" aria-labelledby="lbl-subs">';
+            let html = '<div class="sr-only" id="lbl-subs">Subtitles</div><div role="menu" aria-labelledby="lbl-subs">';
             html += this.row({ id: 'cc-off', label: 'Off', checked: this.subs.source === 'off', data: 'data-sub="off"' });
             tracks.forEach(t => {
                 html += this.row({ id: `cc-${t.id}`, label: t.label || t.language || `Track ${t.id}`, meta: `${t.language || ''}${t.kind === 'caption' ? ' · CC' : ''}`, checked: this.subs.source === 'shaka' && t.active, data: `data-sub="shaka:${t.id}"` });
@@ -5335,13 +5395,23 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 html += this.row({ id: `cc-cap-${i}`, label: this.capturedLabel(t, i), meta: `${t.language || ''}${t.language ? ' · ' : ''}Site`, checked: this.subs.source === 'external' && this.subs.capturedIndex === i, data: `data-sub="cap:${i}"` });
             });
             if (this.subs.externalCues && this.subs.capturedIndex == null) html += this.row({ id: 'cc-ext', label: this.subs.externalName, meta: 'File', checked: this.subs.source === 'external', data: 'data-sub="external"' });
-            html += this.row({ id: 'cc-load', label: 'Load .srt, .vtt or .ass file…', role: 'menuitem', lead: 'upload' });
+            html += this.row({ id: 'cc-load', label: 'Load subtitle file…', role: 'menuitem', lead: 'upload' });
             html += this.row({ id: 'cc-transcript', label: this.transcriptOpen ? 'Hide transcript' : 'Transcript & search', meta: 'T', role: 'menuitem', lead: 'captions' });
             html += '</div><input type="file" id="cc-file" accept=".srt,.vtt,.ass,.ssa,text/vtt,application/x-subrip" hidden>';
+            const audio = this.audioTracks();
+            if (audio.length > 1) {
+                html += '<div class="section-label" id="lbl-audio">Audio track</div><div role="menu" aria-labelledby="lbl-audio">';
+                audio.forEach((t, i) => {
+                    html += this.row({ id: `at-${i}`, label: t.label || t.language || `Track ${i + 1}`, meta: `${t.language || ''}${t.channelsCount ? ` · ${t.channelsCount}ch` : ''}`, checked: t.active, data: `data-atrack="${i}"` });
+                });
+                html += '</div>';
+            }
+            html += this.displaySection('timing', 'Timing');
             const off = this.subs.offset;
             html += `<div class="section-label">Sync offset</div><div class="stepper"><button type="button" class="ib" id="cc-off-minus" aria-label="Subtitles earlier by 0.1 seconds">${icon('frameBack', 18)}</button><output class="num">${off >= 0 ? '+' : ''}${off.toFixed(1)} s</output><button type="button" class="ib" id="cc-off-plus" aria-label="Subtitles later by 0.1 seconds">${icon('frameFwd', 18)}</button></div>`;
             html += `<div role="menu" aria-label="Subtitle sync">${this.row({ id: 'cc-sync-voice', label: 'Sync next line to now', meta: 'when you hear it', role: 'menuitem', lead: 'captions' })}</div>`;
             html += this.rangeField('cc-speed', 'Primary subtitle speed', 900, 1100, 1, Math.round(this.subs.speed * 1000), `${this.subs.speed.toFixed(3)}×`);
+            html += '</div></details>' + this.displaySection('secondary', 'Secondary subtitles', this.subs.secondaryCues ? 'On' : '');
             const captured2 = this.subs.capturedTracks || [];
             html += '<div class="section-label" id="lbl-subs2">Secondary subtitles</div><div role="menu" aria-labelledby="lbl-subs2">';
             html += this.row({ id: 'cc2-off', label: 'Off', checked: !this.subs.secondaryCues, data: 'data-sub2="off"' });
@@ -5355,23 +5425,16 @@ import { isPlainObject, cloneValue, sameValue, hasOwn, cloneSettings, overlaySet
                 ? SUB_COLORS : [...SUB_COLORS, [st.secondaryColor, 'Custom']];
             html += this.selectField('cc2-color', 'Secondary colour', secondaryColors, st.secondaryColor);
             html += this.rangeField('cc2-bg', 'Secondary background', 0, 100, 5, st.secondaryBgOpacity, `${st.secondaryBgOpacity}%`);
+            html += '</div></details>' + this.displaySection('style', 'Subtitle style');
             html += `${this.switchField('cc-hover', 'Pause while pointing at a subtitle', !!st.pauseOnHover)}${this.switchField('cc-copy', 'Click a subtitle to copy it', st.clickToCopy !== false)}`;
-            const audio = this.audioTracks();
-            if (audio.length > 1) {
-                html += '<div class="section-label" id="lbl-audio">Audio track</div><div role="menu" aria-labelledby="lbl-audio">';
-                audio.forEach((t, i) => {
-                    html += this.row({ id: `at-${i}`, label: t.label || t.language || `Track ${i + 1}`, meta: `${t.language || ''}${t.channelsCount ? ` · ${t.channelsCount}ch` : ''}`, checked: t.active, data: `data-atrack="${i}"` });
-                });
-                html += '</div>';
-            }
-            html += `<div class="section-label">Subtitle style</div>
+            html += `<div class="sub-preview" aria-hidden="true"><span class="cue-line">Subtitle preview</span></div>
 ${this.selectField('cc-font', 'Font', Object.entries(FONTS).map(([k, f]) => [k, f.label]), st.font)}
 ${this.rangeField('cc-size', 'Size', 50, 300, 10, st.size, `${st.size}%`)}
 ${this.selectField('cc-color', 'Colour', SUB_COLORS, st.color)}
 ${this.rangeField('cc-bg', 'Background', 0, 100, 5, st.bgOpacity, `${st.bgOpacity}%`)}
 ${this.selectField('cc-edge', 'Edge', [['none', 'None'], ['shadow', 'Drop shadow'], ['outline', 'Outline']], st.edge)}
 ${this.rangeField('cc-pos', 'Vertical position', 0, 80, 1, st.position, `${st.position}%`)}
-<div class="sub-preview" aria-hidden="true"><span class="cue-line">The quick brown fox</span></div>`;
+</div></details>`;
             return html;
         }
 
@@ -5560,36 +5623,60 @@ ${this.switchField('au-crossfeed', 'Headphone crossfeed', !!a.crossfeed)}
             return html;
         }
 
-        displaySection(id, title, caption) {
-            const open = this.displaySections?.has(id) || (!this.displaySections && id === 'picture');
-            return `<details class="display-section" data-display-section="${id}"${open ? ' open' : ''}><summary><span>${title}<small>${caption}</small></span></summary><div class="display-controls">`;
+        sectionKey() {
+            return this.popKind === 'captions' ? 'captionSections' : this.studioTab === 'prefs' ? 'prefSections' : 'displaySections';
+        }
+
+        displaySection(id, title, caption = '') {
+            const sections = this[this.sectionKey()];
+            const open = sections ? sections.has(id) : id === 'graphics';
+            return `<details class="display-section" data-display-section="${id}"${open ? ' open' : ''}><summary><span>${title}${caption ? `<small>${caption}</small>` : ''}</span></summary><div class="display-controls">`;
+        }
+
+        graphicsStatus() {
+            const s = this.settings;
+            if (this.graphicsOriginal) return 'Original preview';
+            if (this.safePlayback || this.protectedSource || this.video?.mediaKeys) return 'Effects unavailable for this source';
+            if (this.gpuBlocked) return this.gpuBlocked;
+            if (this.gpu?.lost) return 'GPU interrupted · using original video';
+            if (this.graphicsNote && !this.gpu?.active) return 'Original video · exceeds mobile processing budget';
+            if (this.gpu?.active) {
+                if (!this.gpu.path || this.glCanvas.hidden) return 'Waiting for video';
+                const fallback = s.shader === 'detail' && this.gpu.preset !== 'detail' ? '2× unavailable · ' : '';
+                return (this.graphicsNote || fallback) + this.gpu.path + ' · ' + this.glCanvas.width + '×' + this.glCanvas.height;
+            }
+            if (this.gpuOverride === 'off') return 'Disabled due to GPU load';
+            if (s.shader === 'off') return 'Original video';
+            if (s.resourceProfile === 'eco' && ['auto', 'detail', 'motion'].includes(s.shader)) return 'Disabled in Eco mode';
+            if (s.shader === 'motion') return 'Needs frame callbacks and video up to 1080p';
+            if (!s.shaderStrength) return 'Strength is zero';
+            return 'Original video · hardware acceleration unavailable';
         }
 
         tabDisplay() {
             const f = this.filters;
-            let html = this.displaySection('picture', 'Picture', 'Light, contrast and detail') + this.rangeField('dp-brightness', 'Brightness', 20, 200, 5, f.brightness, `${f.brightness}%`)
+            const picture = this.displaySection('picture', 'Picture') + this.rangeField('dp-brightness', 'Brightness', 20, 200, 5, f.brightness, `${f.brightness}%`)
                 + this.rangeField('dp-contrast', 'Contrast', 50, 200, 5, f.contrast, `${f.contrast}%`)
                 + this.rangeField('dp-saturate', 'Saturation', 0, 300, 5, f.saturate, `${f.saturate}%`)
-                + this.rangeField('dp-sharpness', 'Sharpness', 0, 100, 5, f.sharpness, `${f.sharpness}%`)
+                + (this.settings.shader === 'off' ? this.rangeField('dp-sharpness', 'Sharpness', 0, 100, 5, f.sharpness, `${f.sharpness}%`) : '')
                 + this.rangeField('dp-hue', 'Hue', -180, 180, 5, f.hue, `${f.hue}°`)
                 + this.rangeField('dp-warmth', 'Eye-care warmth', 0, 100, 5, f.warmth, `${f.warmth}%`);
             const s = this.settings;
-            const activePreset = this.gpu?.preset || 'off';
-            const path = this.gpu?.path;
-            const gpuState = this.graphicsOriginal ? 'Showing the original video.' : this.gpuBlocked ? `Unavailable: ${this.gpuBlocked}.`
-                : this.gpu && this.gpu.active ? `Active: ${activePreset === 'off' ? 'colour grading only' : ((GPU_PRESETS.find(p => p[0] === activePreset) || ['', activePreset])[1])} at ${this.glCanvas.width}×${this.glCanvas.height}${this.gpuOverride ? ' (stepped down for GPU load)' : ''}.${path?.includes('lite') ? ' Using the lighter Anime4K fallback.' : ''}`
-                    : s.shader === 'auto' && this.graphicsHardware && (!this.graphicsHardware.webgl || /SwiftShader|llvmpipe|Microsoft Basic Render/i.test(this.graphicsHardware.renderer))
-                        ? 'Auto is using original playback because hardware WebGL2 is unavailable.' : 'Off.';
-            const showStrength = ['auto', 'cas', 'deblock'].includes(s.shader);
-            html += `</div></details>${this.displaySection('graphics', 'Graphics', 'Enhancement and original preview')}
+            const mobile = this.mobileGraphics();
+            const caps = [[480, '480p'], [720, '720p'], [1080, '1080p'], [1440, '1440p'], [2160, '2160p (4K)']];
+            const cap = mobile ? Math.min(s.maxRenderRes, s.hwTier === 'low' ? 720 : 1080) : s.maxRenderRes;
+            const showStrength = ['auto', 'natural', 'cas', 'bilateral', 'lanczos', 'deblock', 'directional'].includes(s.shader);
+            let html = `${this.displaySection('graphics', 'Graphics')}
 ${this.selectField('dp-shader', 'Enhancement', GPU_PRESETS, s.shader)}
+${s.shader === 'detail' ? '<p class="hint">2x luminance reconstruction via WebGPU or WebGL2. Set the render cap to twice the input height or higher. Larger sources use edge-directed scaling. Disabled in Eco.</p>' : ''}
+${s.shader === 'motion' ? '<p class="hint">Experimental midpoint frames for 12-33 fps video up to 1080p. Requires frame callbacks and a non-Eco profile. Fast movement may blur. Adds up to half a frame of delay.</p>' : ''}
 ${showStrength ? this.rangeField('dp-shader-str', 'Strength', 0, 100, 5, s.shaderStrength, `${s.shaderStrength}%`) : ''}
-<div class="graphics-compare"><button type="button" class="pillbtn" id="dp-original" aria-pressed="${!!this.graphicsOriginal}">${this.graphicsOriginal ? 'Show enhanced' : 'Show original'}</button><button type="button" class="pillbtn" id="dp-preview">Preview original for 2 seconds</button><button type="button" class="pillbtn" id="dp-split" aria-pressed="${!!this.graphicsSplit}">Split view</button></div>
-${this.selectField('dp-maxres', 'Max render resolution', [[1080, '1080p'], [1440, '1440p'], [2160, '2160p (4K)']], s.maxRenderRes)}
-<p class="hint">${esc(gpuState)} Auto adjusts rendering cost for your device. Natural uses gentle sharpening. Custom Color Studio applies your grading below. Split view shows original on the left when GPU processing is active. Heavy presets step down if playback struggles.</p>`;
+<div class="graphics-compare"${s.shader === 'off' && !this.gpu?.active && !this.graphicsOriginal && !this.graphicsSplit ? ' hidden' : ''}><button type="button" class="pillbtn" id="dp-original" aria-pressed="${!!this.graphicsOriginal}">${this.graphicsOriginal ? 'Show enhanced' : 'Show original'}</button><button type="button" class="pillbtn" id="dp-preview">Preview 2s</button><button type="button" class="pillbtn" id="dp-split" aria-pressed="${!!this.graphicsSplit}">Split view</button></div>
+${this.selectField('dp-maxres', 'Render cap', mobile ? caps.slice(0, s.hwTier === 'low' ? 2 : 3) : caps, cap)}
+<p class="hint" id="gpu-status">${esc(this.graphicsStatus())}</p>`;
             const cs = s.color || {};
             const CP = window.VelostreamShared.COLOR_PRESETS;
-            html += `</div></details>${this.displaySection('color', 'Color Studio', 'Looks and fine color adjustments')}
+            html += `</div></details>${picture}</div></details>${this.displaySection('color', 'Color Studio')}
 ${this.selectField('dp-cpreset', 'Look', Object.entries(CP).map(([k, p]) => [k, p.label]).concat([['custom', 'Custom']]), cs.preset || 'neutral')}
 ${this.rangeField('dp-c-gamma', 'Gamma', 50, 200, 5, cs.gamma ?? 100, `${((cs.gamma ?? 100) / 100).toFixed(2)}`)}
 ${this.rangeField('dp-c-vibrance', 'Vibrance', -100, 100, 5, cs.vibrance || 0, `${cs.vibrance || 0}`)}
@@ -5600,16 +5687,31 @@ ${this.rangeField('dp-c-highlights', 'Highlights', -100, 100, 5, cs.highlights |
 <p class="hint">${this.gpuBlocked ? `Needs GPU enhancement, which is unavailable here (${esc(this.gpuBlocked)}).` : 'Graded on the GPU, on top of the colour sliders above. Vibrance boosts dull colours more than vivid ones; Temperature warms or cools; Shadows and Highlights lift or recover the dark and bright parts.'}</p>`;
             html += '<details class="look-more"><summary>Experimental lighting</summary><p class="hint">Samples video frames to light the space around the picture. Eco, reduced motion and low-end devices suspend the effect.</p>'
                 + this.switchField('dp-ambient', 'Ambient video lighting', !!s.ambientMode) + '</details>';
-            html += '<div class="inline"><label class="sr-only" for="dp-preset-name">Preset name</label><input type="text" id="dp-preset-name" placeholder="Preset name" maxlength="40"><button type="button" class="pillbtn primary" id="dp-preset-save">Save</button><button type="button" class="pillbtn" id="dp-reset">Reset</button></div>';
-            (this.settings.filterPresets || []).forEach((p, i) => {
-                html += `<div class="list-row"><span>${esc(p.name)}</span><button type="button" class="pillbtn" id="dp-apply-${i}" data-fp-apply="${i}">Apply</button><button type="button" class="ib" id="dp-del-${i}" data-fp-del="${i}" aria-label="Delete preset ${esc(p.name)}">${icon('trash', 18)}</button></div>`;
-            });
-            html += `</div></details>${this.displaySection('frame', 'Framing', 'Aspect ratio, zoom and rotation')}<div role="menu" aria-label="Aspect ratio">`;
+            html += '<button type="button" class="pillbtn" id="dp-reset">Reset picture and colour</button>';
+            html += `</div></details>${this.displaySection('frame', 'Framing')}<div role="menu" aria-label="Aspect ratio">`;
             for (const [k, l, m] of FIT_MODES) html += this.row({ id: `dp-fit-${k.replace(':', '-')}`, label: l, meta: m, checked: this.fit === k, data: `data-fit="${k}"` });
             html += '</div>';
             html += this.rangeField('dp-zoom', 'Zoom', 100, 400, 5, Math.round(this.xf.zoom * 100), `${Math.round(this.xf.zoom * 100)}%`);
-            html += `<div role="menu" aria-label="Transform">${this.row({ id: 'dp-rotate', label: 'Rotate 90°', meta: `${this.xf.rotate}°`, role: 'menuitem', lead: 'rotate' })}${this.row({ id: 'dp-flip', label: 'Mirror', meta: this.xf.flip ? 'On' : 'Off', role: 'menuitem', lead: 'flip' })}${this.row({ id: 'dp-xreset', label: 'Reset transform', role: 'menuitem', lead: 'expand' })}</div>`;
-            return html + '</div></details>';
+            html += `<div role="menu" aria-label="Transform">${this.row({ id: 'dp-rotate', label: 'Rotate 90°', meta: `${this.xf.rotate}°`, role: 'menuitem', lead: 'rotate' })}${this.row({ id: 'dp-flip', label: 'Mirror', meta: this.xf.flip ? 'On' : 'Off', role: 'menuitem', lead: 'flip' })}${this.row({ id: 'dp-flip-y', label: 'Flip vertically', meta: this.xf.flipY ? 'On' : 'Off', role: 'menuitem', lead: 'flip' })}${this.row({ id: 'dp-xreset', label: 'Reset transform', role: 'menuitem', lead: 'expand' })}</div>`;
+            html += '</div></details>' + this.displaySection('presets', 'My profiles');
+            for (const [i, profile] of (s.filterPresets || []).entries()) {
+                const name = esc(profile.name);
+                html += `<div class="list-row profile-actions"><button type="button" class="pillbtn" data-fp-apply="${i}" aria-label="Apply ${name}">${name}</button>
+                    <button type="button" class="pillbtn" data-fp-update="${i}" aria-label="Update ${name} with current settings">Update</button>
+                    <button type="button" class="ib" data-fp-del="${i}" aria-label="Delete ${name}">${icon('trash', 18)}</button></div>`;
+            }
+            return html + `<p class="hint">Save the current picture settings. Select a saved name to apply it.</p>
+                ${this.switchField('dp-combined', 'Include GPU, audio and captions', true)}
+                <div class="inline"><label class="sr-only" for="dp-preset-name">Profile name</label><input type="text" id="dp-preset-name" placeholder="Profile name" maxlength="40"><button type="button" class="pillbtn primary" id="dp-preset-save">Save</button></div></div></details>`;
+        }
+
+        captureProfile(name, combined) {
+            const entry = { name: name.slice(0, 40), values: { ...this.filters } };
+            if (combined) {
+                const { shader, shaderStrength, audio, subtitles, color } = cloneSettings(this.settings);
+                entry.setup = { shader, shaderStrength, audio, subtitles, color };
+            }
+            return entry;
         }
 
         tabTools() {
@@ -5627,10 +5729,12 @@ ${this.row({ id: 'tl-chapters', label: 'Load chapter file (.vtt)', role: 'menuit
             html += `<div class="section-label">A–B loop &amp; bookmarks</div><div role="menu" aria-label="Loop and bookmarks">
 ${this.row({ id: 'tl-a', label: 'Set point A', meta: loopMeta, role: 'menuitem', lead: 'loop' })}
 ${this.row({ id: 'tl-b', label: 'Set point B', role: 'menuitem', lead: 'loop' })}
+${this.loop.b != null && !this.isLive() ? this.row({ id: 'tl-save-loop', label: 'Save A-B loop', meta: loopMeta, role: 'menuitem', lead: 'bookmark' }) : ''}
 ${this.row({ id: 'tl-clear', label: 'Clear loop', role: 'menuitem', lead: 'close' })}
 ${this.row({ id: 'tl-bm', label: `Bookmark ${fmtTime(this.video.currentTime - r.start)}`, role: 'menuitem', lead: 'bookmark' })}</div>`;
             this.bookmarks.forEach((b, i) => {
-                html += `<div class="list-row"><span>${esc(fmtTime(b.t - r.start))} · ${esc(b.label)}</span><button type="button" class="pillbtn" id="bm-go-${i}" data-bm-go="${i}" aria-label="Jump to ${esc(b.label)}">Go</button><button type="button" class="ib" id="bm-del-${i}" data-bm-del="${i}" aria-label="Delete ${esc(b.label)}">${icon('trash', 18)}</button></div>`;
+                const repeat = Number.isFinite(b.end) && b.end > b.t;
+                html += `<div class="list-row"><span>${esc(fmtTime(b.t - r.start))} · ${esc(b.label)}</span><button type="button" class="pillbtn" id="bm-go-${i}" data-bm-go="${i}" aria-label="${repeat ? 'Repeat' : 'Jump to'} ${esc(b.label)}">${repeat ? 'Repeat' : 'Go'}</button><button type="button" class="ib" id="bm-del-${i}" data-bm-del="${i}" aria-label="Delete ${esc(b.label)}">${icon('trash', 18)}</button></div>`;
             });
             html += `<div class="section-label">Capture</div><div role="menu" aria-label="Capture">
 ${this.row({ id: 'tl-shot', label: 'Snapshot (.png)', meta: 'S', role: 'menuitem', lead: 'camera' })}
@@ -5709,20 +5813,21 @@ ${this.row({ id: 'tl-stats', label: this.settings.showStats ? 'Hide playback sta
             const s = this.settings;
             const host = this.siteHost();
             const g = s.gestures;
-            const swatches = Object.entries(ACCENTS).map(([k, a]) => `<button type="button" class="swatch" role="radio" id="pf-acc-${k}" aria-checked="${s.theme === k}" aria-label="${a.label} accent" data-accent="${k}"><span style="background:${a.fill}"></span></button>`).join('');
+            const swatches = Object.entries(ACCENTS).map(([k, a]) => `<button type="button" class="swatch" role="radio" id="pf-acc-${k}" aria-checked="${s.theme === k}" aria-label="${a.label} accent" data-accent="${k}"><span></span></button>`).join('');
             const scaleIdx = Math.max(0, UI_SCALES.findIndex(([v]) => v === s.uiScale));
             const scales = UI_SCALES.map(([v, l], i) => `<button type="button" class="seg" role="radio" id="pf-scale-${i}" aria-checked="${i === scaleIdx}" data-scale="${v}">${l}</button>`).join('');
             const keyName = k => (k === ' ' ? 'Space' : k);
             const keys = Object.keys(ACTIONS).map(a => `<div class="list-row"><span>${esc(ACTIONS[a])}</span><span class="kbd">${esc(this.capturingKey === a ? 'Press key…' : keyName(s.keymap[a] || ''))}</span><button type="button" class="pillbtn" id="pf-key-${a}" data-key="${a}" aria-label="Change shortcut for ${esc(ACTIONS[a])}">Edit</button></div>`).join('');
-            return `<div class="section-label" id="lbl-accent">Accent</div><div class="swatches" role="radiogroup" aria-labelledby="lbl-accent">${swatches}</div>
-<div class="section-label" id="lbl-scale">Interface size</div><div class="segmented" role="radiogroup" aria-labelledby="lbl-scale"><span class="seg-ind" style="width:calc((100% - 4px) / ${UI_SCALES.length});transform:translateX(${scaleIdx * 100}%)"></span>${scales}</div>
+            return `${this.displaySection('appearance', 'Appearance')}<div class="section-label" id="lbl-accent">Accent</div><div class="swatches" role="radiogroup" aria-labelledby="lbl-accent">${swatches}</div>
+<div class="section-label" id="lbl-scale">Interface size</div><div class="segmented" role="radiogroup" aria-labelledby="lbl-scale">${scales}</div>
 ${this.switchField('pf-hc', 'High contrast', s.highContrast)}
 ${this.selectField('pf-rm', 'Reduce motion', [['system', 'System'], ['on', 'Always'], ['off', 'Never']], s.reducedMotion)}
-${this.switchField('pf-simple', 'Simple mode (fewer buttons)', s.simpleMode)}
+</div></details>
+${this.displaySection('look', 'Player controls')}${this.switchField('pf-simple', 'Simple mode (fewer buttons)', s.simpleMode)}
 ${this.selectField('pf-autohide', 'Auto-hide controls', AUTOHIDE, s.autoHideMs)}
 ${this.switchField('pf-stats', 'Stats for nerds', s.showStats)}
-${this.lookSection()}
-<div class="section-label">Playback</div>
+${this.lookSection()}</div></details>
+${this.displaySection('playback', 'Playback')}
 ${this.selectField('pf-resume', 'Resume where I left off', [['ask', 'Ask'], ['always', 'Always'], ['off', 'Off']], s.autoResume)}
 ${this.selectField('pf-seek', 'Seek step', SEEK_STEPS.map(v => [v, `${v} s`]), s.seekStep)}
 ${this.selectField('pf-defspeed', 'Default speed', SPEED_PRESETS.map(p => [p, fmtRate(p)]), s.defaultSpeed)}
@@ -5731,7 +5836,7 @@ ${this.switchField('pf-autofs', 'Full screen on first tap', s.autoFullscreen)}
 ${this.switchField('pf-filethumbs', 'Seek previews for video files', s.fileThumbnails)}
 ${this.switchField('pf-pipsubs', 'Subtitles in Picture-in-Picture', s.pipSubtitles)}
 ${this.switchField('pf-badge', 'On-page Play in Aethvyr button', s.quickLaunchBadge)}
-<div class="section-label">Gestures</div>
+</div></details>${this.displaySection('gestures', 'Gestures')}
 ${this.switchField('pf-g-enabled', 'Touch gestures', g.enabled)}
 ${this.switchField('pf-g-doubleTapSeek', 'Double-tap to seek', g.doubleTapSeek)}
 ${this.switchField('pf-g-longPressSpeed', 'Long-press speed boost', g.longPressSpeed)}
@@ -5745,22 +5850,22 @@ ${this.selectField('pf-dt-zone', 'Double-tap side zones', [[0.25, 'Narrow (25%)'
 ${this.selectField('pf-dt-left', 'Double-tap left', TAP_ACTIONS, g.doubleTapLeft)}
 ${this.selectField('pf-dt-center', 'Double-tap centre', TAP_ACTIONS, g.doubleTapCenter)}
 ${this.selectField('pf-dt-right', 'Double-tap right', TAP_ACTIONS, g.doubleTapRight)}
-<div class="section-label">Mouse</div>
+</div></details>${this.displaySection('mouse', 'Mouse')}
 ${this.selectField('pf-wheel', 'Scroll wheel', [['volume', 'Volume'], ['seek', 'Seek'], ['speed', 'Speed'], ['zoom', 'Zoom'], ['none', 'Nothing']], (s.mouse || {}).wheel || 'volume')}
 ${this.selectField('pf-middle', 'Middle click', TAP_ACTIONS.concat([['mute', 'Mute'], ['resetZoom', 'Reset zoom']]), (s.mouse || {}).middleClick || 'playPause')}
 <p class="hint">Ctrl + wheel zooms, Shift + wheel fine-seeks (frame steps when paused), Alt + wheel shifts subtitles.</p>
-<div class="section-label">Site profile${host ? ` · ${esc(host)}` : ''}</div>
+</div></details>${this.displaySection('site', 'Site profile')}<div class="section-label">Site profile${host ? ` · ${esc(host)}` : ''}</div>
 <p class="hint">${this.profile ? `Active: ${esc(fmtRate(this.profile.defaultSpeed || 1))}, ${this.profile.qualityCap ? `${this.profile.qualityCap}p cap` : 'no quality cap'}, GPU ${esc(this.profile.shader || 'off')}, EQ ${esc(this.profile.audioPreset || 'normal')}.` : 'Remember the current speed, quality cap, GPU shader, EQ preset and subtitle size for this site only.'}</p>
 <div role="menu" aria-label="Site profile">${this.row({ id: 'pf-site-save', label: this.profile ? 'Update profile with current setup' : 'Save current setup for this site', role: 'menuitem', lead: 'bookmark' })}${this.profile ? this.row({ id: 'pf-site-del', label: 'Remove site profile', role: 'menuitem', lead: 'trash' }) : ''}</div>
-<div class="section-label">Keyboard</div>${keys}
+</div></details>${this.displaySection('keyboard', 'Keyboard')}${keys}
 <div role="menu" aria-label="Keyboard actions">${this.row({ id: 'pf-keys-reset', label: 'Reset shortcuts', role: 'menuitem', lead: 'rotate' })}${this.row({ id: 'pf-help', label: 'Show all shortcuts', meta: '?', role: 'menuitem', lead: 'help' })}</div>
-<div class="section-label">Device</div>
+</div></details>${this.displaySection('device', 'Device and backup')}
 <p class="hint">Detected as a ${esc({ low: 'low-end device (smaller buffers, fewer downloads, saves memory and battery)', standard: 'standard device', high: 'high-end device (more parallel downloads, bigger cache)' }[s.hwTier] || 'device not detected yet')}. Only settings you had not changed were adjusted.</p>
 <div role="menu" aria-label="Device">${this.row({ id: 'pf-hw', label: 'Re-detect and re-tune for this device', meta: s.hwTier || '', role: 'menuitem', lead: 'rotate' })}</div>
 <div class="section-label">Backup &amp; restore</div>
 <p class="hint">Settings, site profiles, presets, shortcuts, bookmarks and watch history in one .json file.</p>
 <div role="menu" aria-label="Backup and restore">${this.row({ id: 'pf-backup-export', label: 'Export settings (.json)', role: 'menuitem', lead: 'download' })}${this.row({ id: 'pf-backup-import', label: 'Import settings (.json)', role: 'menuitem', lead: 'rotate' })}</div>
-<input type="file" id="pf-backup-file" accept=".json,application/json" hidden>`;
+<input type="file" id="pf-backup-file" accept=".json,application/json" hidden></div></details>`;
         }
 
         /** Prefs → Player look: skin, density, scrubber, darkness, button visibility and order. */
@@ -5924,7 +6029,7 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                 range('cc-pos', v => sub({ position: v }), v => `${v}%`);
             } else if (kind === 'studio') {
                 const tabs = Array.from(p.querySelectorAll('[role="tab"]'));
-                const go = (k) => { this.studioTab = k; this.refreshPopover(); const t = byId(`st-tab-${k}`); if (t) t.focus(); };
+                const go = (k) => { this.studioTab = k; this.refreshPopover(); p.querySelector('.pop-body').scrollTop = 0; const t = byId(`st-tab-${k}`); if (t) t.focus(); };
                 tabs.forEach((t, i) => {
                     t.addEventListener('click', () => go(t.dataset.tab));
                     t.addEventListener('keydown', (e) => {
@@ -6014,14 +6119,26 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                     if (this.graphicsOriginal) return;
                     this.graphicsOriginal = true;
                     this.applyFilters();
-                    this.later(2000, () => { this.graphicsOriginal = false; this.applyFilters(); this.refreshPopover(); });
+                    this.refreshPopover();
+                    const timer = this.later(2000, () => {
+                        if (timer !== this.originalTimer || !this.graphicsOriginal) return;
+                        this.graphicsOriginal = false;
+                        this.applyFilters();
+                        this.refreshPopover();
+                    });
+                    this.originalTimer = timer;
                 });
                 click('dp-split', () => {
+                    if (!this.gpu?.active && !this.graphicsSplit) {
+                        this.announce('Enable a GPU effect to compare sides', 'studio');
+                        return;
+                    }
                     this.graphicsSplit = !this.graphicsSplit;
                     this.vbox.classList.toggle('graphics-split', this.graphicsSplit);
                     byId('dp-split').setAttribute('aria-pressed', String(this.graphicsSplit));
                 });
                 click('dp-original', () => {
+                    this.originalTimer = null;
                     this.graphicsOriginal = !this.graphicsOriginal;
                     this.applyFilters();
                     this.refreshPopover();
@@ -6031,14 +6148,12 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                     this.gpuOverride = null;
                     this.gpuBlocked = null;
                     if (this.gpu && this.gpu.failed) this.destroyGpu();
-                    this.settings.shader = v;
                     this.saveSettings({ shader: v });
-                    this.applyFilters();
                     this.announce(`GPU: ${GPU_PRESETS.find(p => p[0] === v)[1]}`, 'studio');
                     this.refreshPopover();
                 });
-                range('dp-shader-str', v => { this.settings.shaderStrength = v; this.saveSettings({ shaderStrength: v }); this.applyFilters(); }, v => `${v}%`);
-                select('dp-maxres', v => { this.settings.maxRenderRes = +v; this.saveSettings({ maxRenderRes: +v }); this.applyFilters(); });
+                range('dp-shader-str', v => { this.saveSettings({ shaderStrength: v }); }, v => `${v}%`);
+                select('dp-maxres', v => { this.saveSettings({ maxRenderRes: +v }); this.refreshPopover(); });
                 select('dp-cpreset', v => {
                     const p = window.VelostreamShared.COLOR_PRESETS[v];
                     const next = { ...this.settings.color, preset: v };
@@ -6059,14 +6174,43 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                 sw('dp-ambient', v => { this.saveSettings({ ambientMode: v }); this.announce(v ? 'Ambient glow on' : 'Ambient glow off', 'sun'); });
                 click('dp-reset', () => { this.filters = { ...DEFAULT_FILTERS }; this.saveSettings({ color: { ...window.VelostreamShared.DEFAULT_SETTINGS.color } }); this.applyFilters(); this.refreshPopover(); this.announce('Display reset', 'sun'); });
                 click('dp-preset-save', () => {
-                    const name = byId('dp-preset-name').value.trim() || `Preset ${(this.settings.filterPresets || []).length + 1}`;
-                    this.saveSettings({ filterPresets: (this.settings.filterPresets || []).concat([{ name: name.slice(0, 40), values: { ...this.filters } }]).slice(-20) });
+                    const input = byId('dp-preset-name');
+                    const name = input.value.trim();
+                    const list = this.settings.filterPresets || [];
+                    const duplicate = list.some(pr => pr.name.toLowerCase() === name.toLowerCase());
+                    if (!name || duplicate || list.length >= 20) {
+                        input.focus();
+                        this.announce(!name ? 'Enter a profile name' : duplicate ? 'Use Update to replace this profile' : 'Delete a profile before adding another', 'studio');
+                        return;
+                    }
+                    const entry = this.captureProfile(name, byId('dp-combined').checked);
+                    this.saveSettings({ filterPresets: [...list, entry] });
                     this.refreshPopover();
                     this.announce(`Saved ${name}`, 'check');
                 });
+                each('[data-fp-update]', el => {
+                    const list = this.settings.filterPresets.slice();
+                    const i = +el.dataset.fpUpdate;
+                    list[i] = this.captureProfile(list[i].name, byId('dp-combined').checked);
+                    this.saveSettings({ filterPresets: list });
+                    this.refreshPopover();
+                    this.announce(`Updated ${list[i].name}`, 'check');
+                });
                 each('[data-fp-apply]', el => {
                     const pr = this.settings.filterPresets[+el.dataset.fpApply];
-                    if (pr) { this.filters = { ...DEFAULT_FILTERS, ...pr.values }; this.applyFilters(); this.refreshPopover(); this.announce(`Applied ${pr.name}`, 'sun'); }
+                    if (!pr) return;
+                    this.filters = { ...DEFAULT_FILTERS, ...pr.values };
+                    if (isPlainObject(pr.setup)) {
+                        const {shader,shaderStrength,audio,subtitles,color} = window.VelostreamShared.mergeSettings(pr.setup);
+                        this.graphicsOriginal = false;
+                        this.gpuOverride = this.gpuBlocked = null;
+                        if (this.gpu?.failed) this.destroyGpu();
+                        if (this.audio.allowed()) this.audio.ensure();
+                        this.saveSettings({shader,shaderStrength,audio,subtitles,color});
+                    }
+                    this.applyFilters();
+                    this.refreshPopover();
+                    this.announce(`Applied ${pr.name}`, 'sun');
                 });
                 each('[data-fp-del]', el => {
                     const list = this.settings.filterPresets.slice();
@@ -6078,7 +6222,13 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                 range('dp-zoom', v => this.setZoom(v / 100, false), v => `${v}%`);
                 click('dp-rotate', () => { this.xf.rotate = (this.xf.rotate + 90) % 360; this.layoutVideo(); this.announce(`Rotated ${this.xf.rotate}°`, 'rotate'); this.refreshPopover(); });
                 click('dp-flip', () => { this.xf.flip = !this.xf.flip; this.layoutVideo(); this.announce(this.xf.flip ? 'Mirrored' : 'Mirror off', 'flip'); this.refreshPopover(); });
-                click('dp-xreset', () => { this.xf = { zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false }; this.fit = 'contain'; this.layoutVideo(); this.announce('Transform reset', 'expand'); this.refreshPopover(); });
+                click('dp-flip-y', () => {
+                    this.xf.flipY = !this.xf.flipY;
+                    this.layoutVideo();
+                    this.announce(this.xf.flipY ? 'Flipped vertically' : 'Vertical flip off', 'flip');
+                    this.refreshPopover();
+                });
+                click('dp-xreset', () => { this.xf = { zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false, flipY: false }; this.fit = 'contain'; this.layoutVideo(); this.announce('Transform reset', 'expand'); this.refreshPopover(); });
             } else if (tab === 'tools') {
                 each('[data-chapter]', el => {
                     const chapter = this.chapters?.[+el.dataset.chapter];
@@ -6109,9 +6259,30 @@ ${this.rangeField('pf-scrim', 'Control background darkness', -5, 95, 5, lk.scrim
                 click('tl-save-local', () => this.saveLocalCopy?.());
                 click('tl-a', () => this.setLoopPoint('a'));
                 click('tl-b', () => this.setLoopPoint('b'));
+                click('tl-save-loop', () => {
+                    const { a: t, b: end } = this.loop;
+                    if (this.isLive() || !Number.isFinite(t) || !Number.isFinite(end) || end <= t) return;
+                    if (this.bookmarks.length >= 200) return this.announce('Remove a bookmark to save another loop', 'warn');
+                    if (this.bookmarks.some(b => b.t === t && b.end === end)) return this.announce('Loop already listed', 'loop');
+                    this.bookmarks.push({ t, end, label: 'Loop ' + fmtTime(t) + ' - ' + fmtTime(end) });
+                    this.bookmarks.sort((a, b) => a.t - b.t);
+                    this.saveBookmarks();
+                    this.announce(extApi?.extension?.inIncognitoContext ? 'Loop added for this private session' : 'Loop added to bookmarks', 'loop');
+                });
                 click('tl-clear', () => this.clearLoop());
                 click('tl-bm', () => this.addBookmark(''));
-                each('[data-bm-go]', el => { const bm = this.bookmarks[+el.dataset.bmGo]; if (bm) this.seekTo(bm.t, true); });
+                each('[data-bm-go]', el => {
+                    const bm = this.bookmarks[+el.dataset.bmGo];
+                    if (!bm) return;
+                    if (Number.isFinite(bm.end) && bm.end > bm.t) {
+                        const r = this.seekRange();
+                        if (bm.t < r.start || bm.end > r.end || this.isLive()) return this.announce('Loop outside available video', 'warn');
+                        this.loop = { a: bm.t, b: bm.end };
+                        this.renderMarks();
+                        this.refreshPopover();
+                    }
+                    this.seekTo(bm.t, true);
+                });
                 each('[data-bm-del]', el => { this.bookmarks.splice(+el.dataset.bmDel, 1); this.saveBookmarks(); });
                 click('tl-shot', () => this.screenshot());
                 click('tl-shot-subs', () => this.screenshot(true));

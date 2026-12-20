@@ -30,6 +30,9 @@ test('sustained render overload steps down while one spike and missing GPU timer
 });
 
 test('retired graphics choices migrate without enabling a new effect', () => {
+    const legacy = S.mergeSettings({ shader: 'color', color: { vibrance: 24 } });
+    assert.equal(legacy.shader, 'off');
+    assert.equal(legacy.color.vibrance, 24);
     assert.equal(S.mergeSettings({ shader: 'fsr' }).shader, 'cas');
     assert.equal(S.mergeSettings({ shader: 'deband' }).shader, 'off');
     assert.equal(S.mergeSettings({ shader: 'denoise' }).shader, 'off');
@@ -44,6 +47,7 @@ test('Auto selects an appropriate processing budget for the device and source', 
     assert.deepEqual(S.graphicsBudget('high', true, 2160), { preset: 'cas', maxHeight: 1080 });
     assert.deepEqual(S.graphicsBudget('standard', false, 360), { preset: 'deblock', maxHeight: 1080 });
     assert.deepEqual(S.graphicsBudget('standard', false, 720), { preset: 'cas', maxHeight: 1080 });
+    assert.deepEqual(S.graphicsBudget('high', false, 720), { preset: 'directional', maxHeight: 2160 });
     assert.deepEqual(S.graphicsBudget('high', false, 2160), { preset: 'cas', maxHeight: 1440 });
 });
 
@@ -61,4 +65,16 @@ test('a Chromium badge error from a closing tab is consumed and stops further up
     });
     assert.equal(await setTabAction('setIcon', { tabId: 42 }), false);
     assert.equal(lastErrorRead, true);
+});
+
+test('mobile limits source-sized passes and ultrawide buffers without changing desktop choices', () => {
+    const budget = S.mobileGraphicsBudget;
+    assert.equal(budget('detail', 'standard', 960, 540).preset, 'detail');
+    assert.equal(budget('detail', 'standard', 1280, 720).preset, 'directional');
+    assert.equal(budget('anime4k-hq', 'low', 640, 360).preset, 'anime4k');
+    assert.equal(budget('anime4k-hq', 'standard', 1920, 1080).preset, 'directional');
+    assert.equal(budget('motion', 'low', 640, 360).preset, 'off');
+    assert.equal(budget('cas', 'standard', 3840, 2160).preset, 'off');
+    assert.equal(budget('cas', 'low', 1920, 800).maxHeight, 533);
+    assert.equal(budget('cas', 'standard', 640, 360, 480).maxHeight, 480);
 });

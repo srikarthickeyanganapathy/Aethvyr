@@ -1,4 +1,4 @@
-import { verifyLibrary } from './browser-library.mjs';
+import { verifyLibrary, verifyNavigation } from './browser-library.mjs';
 // Run from the repository root with Node 22+, Python 3 and a Chromium browser.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -85,6 +85,7 @@ async function until(fn, label) {
 }
 
 async function launch(run) {
+    await rm(path.join(profile, 'DevToolsActivePort'), { force: true });
     const child = spawn(binary, ['--headless=new', '--enable-unsafe-extension-debugging', '--no-first-run', '--no-default-browser-check',
         '--disable-background-networking', '--autoplay-policy=no-user-gesture-required', '--remote-debugging-port=0',
         '--user-data-dir=' + profile, '--load-extension=' + extension, '--window-size=1280,800', 'about:blank'],
@@ -95,7 +96,14 @@ async function launch(run) {
     let socket;
     let call;
     try {
-        const endpoint = await until(() => /DevTools listening on (ws:\/\/[^\s]+)/.exec(log)?.[1], 'browser startup');
+        const endpoint = await until(async () => {
+            const logged = /DevTools listening on (ws:\/\/\S+)/.exec(log)?.[1];
+            if (logged) return logged;
+            // Some Windows browser launchers do not forward the child process's stderr.
+            const file = await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
+            const [port, route] = file.split(/\r?\n/);
+            if (/^\d+$/.test(port) && route?.startsWith('/devtools/browser/')) return 'ws://127.0.0.1:' + port + route;
+        }, 'browser startup');
         socket = new WebSocket(endpoint);
         await once(socket, 'open');
         const pending = new Map();
@@ -137,6 +145,8 @@ async function launch(run) {
         else child.kill();
         socket?.close();
         await exit;
+        // Edge's Windows launcher can exit before the browser releases its profile.
+        if (process.platform === 'win32') await delay(1500);
     }
 }
 
@@ -219,6 +229,7 @@ try {
                 new Uint8Array((await downloadStore.read('fixture','seg:0')).data)[0]===42;
         })()`), true);
         console.log(currentOnly ? 'Browser restart preserved local data.' : 'Upgrade preserved real file handle, bookmark, collection, position and download bytes.');
+        if (process.argv.includes('--library')) await verifyNavigation(browser, library, until);
         if (process.argv.includes('--organizer')) await verifyLibrary({browser,library,site,until,screenshot});
         if (process.argv.includes('--library')) {
             await verifyLibrary({browser,library,site,until,screenshot});

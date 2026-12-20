@@ -189,13 +189,19 @@ select, option { color-scheme: dark; background: #1c1c1e; color: #fff; }
     .btn, .btn.small, .play-pill { min-height: 44px; }
 }
 
-.popup-page {
-    width: 380px;
-    max-width: 100%;
-    height: 540px;
-    max-height: 100dvh;
-    overflow: hidden;
-}
+/* Firefox measures the content before sizing its toolbar panel. Viewport
+   height units here can lock it to the initial, almost empty viewport. */
+html.popup-root { width: 380px; max-width: 100%; height: 560px; overflow: auto; }
+body.popup-page { width: 100%; height: 100%; overflow: visible; }
+.popup-page #build-number { font-size: 11px; color: var(--text-2); font-weight: 500; }
+.quick-graphics { display: grid; gap: 6px; min-width: 0; }
+.quick-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.quick-title label { font-weight: 650; }
+.quick-graphics select { width: 100%; max-width: 100%; min-width: 0; }
+.quick-graphics p { margin: 0; line-height: 1.45; }
+.popup-page select { text-overflow: ellipsis; color-scheme: dark; }
+.popup-page .popup-nav { flex: none; }
+.popup-page .popup-panel > .btn-row { margin-top: 0; }
 .popup-page #app {
     height: 100%;
     min-width: 0;
@@ -254,3 +260,7 @@ select, option { color-scheme: dark; background: #1c1c1e; color: #fff; }
 .settings-search { display: grid; gap: .4rem; margin-block: .75rem; }
 .settings-search input { font: inherit; color: var(--text); background: var(--fill); border: 1px solid var(--border); border-radius: .5rem; padding: .65rem; }
 #settings-results:empty { display: none; }
+
+.library-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.library-links a { flex: 1 0 auto; min-height: 44px; }
+.popup-nav button[aria-pressed="true"] { box-shadow: inset 0 -3px var(--accent); }

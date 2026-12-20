@@ -42,18 +42,36 @@
 
     const GRAPHICS_PRESETS = Object.freeze([
         ['off', 'Off'], ['auto', 'Auto'], ['natural', 'Natural'], ['cas', 'Fast Sharpen'],
-        ['deblock', 'Compression cleanup'], ['anime4k', 'Animation'], ['anime4k-hq', 'Animation HQ'], ['color', 'Custom Color Studio']
+        ['lanczos', 'Lanczos + sharpen'], ['bilateral', 'Reduce noise'], ['detail', 'Detail 2x CNN'], ['directional', 'Edge-directed upscale'], ['motion', 'Motion smoothing (experimental)'], ['deblock', 'Compression cleanup'], ['anime4k', 'Anime4K'], ['anime4k-hq', 'Anime4K HQ']
     ].map(Object.freeze));
 
     function normalizeGraphicsPreset(value) {
         if (value === 'fsr') return 'cas';
-        if (value === 'denoise' || value === 'deband') return 'off';
+        if (value === 'denoise' || value === 'deband' || value === 'color') return 'off';
         return GRAPHICS_PRESETS.some(([id]) => id === value) ? value : 'off';
+    }
+
+    // Anime4K and motion keep source-sized intermediates even with a small display.
+    // Keep these limits session-only so a phone never overwrites a desktop choice.
+    function mobileGraphicsBudget(preset, tier, width, height, cap = 2160) {
+        const low = tier === 'low';
+        const pixels = width * height;
+        const maxHeight = Math.min(cap || 2160, low ? 720 : 1080,
+            width && height ? Math.floor((low ? 1280 : 1920) * height / width) : Infinity);
+        if (pixels > 1920 * 1080 || Math.max(width, height) > 2048) preset = 'off';
+        else if (preset === 'detail' && (height * 2 > maxHeight || low)) preset = 'directional';
+        else if (preset === 'motion' && (low || pixels > 1280 * 720)) preset = 'off';
+        else if (preset.startsWith('anime4k')) {
+            if (pixels > (low ? 640 * 360 : 1280 * 720)) preset = 'directional';
+            else if (low || pixels > 854 * 480) preset = 'anime4k';
+        } else if (low && pixels > 1280 * 720 && ['deblock', 'lanczos'].includes(preset)) preset = 'cas';
+        return { preset, maxHeight };
     }
 
     function graphicsBudget(tier, mobile, sourceHeight) {
         if (mobile) return { preset: 'cas', maxHeight: tier === 'low' ? 720 : 1080 };
         if (tier === 'low') return { preset: 'cas', maxHeight: 720 };
+        if (tier === 'high' && sourceHeight > 0 && sourceHeight <= 1080) return { preset: 'directional', maxHeight: 2160 };
         if (tier === 'high') return { preset: 'cas', maxHeight: 1440 };
         return { preset: sourceHeight > 0 && sourceHeight <= 480 ? 'deblock' : 'cas', maxHeight: 1080 };
     }
@@ -120,7 +138,7 @@
         exportFormat: 'mp4',          // 'mp4' (remux, one file) | 'original'
         shader: 'off',
         shaderStrength: 50,          // 0-100
-        maxRenderRes: 2160,          // cap for the canvas' longest side, px
+        maxRenderRes: 2160,          // cap for the canvas height, px
         // Mouse
         mouse: {
             wheel: 'volume',         // volume | seek | speed | zoom
@@ -528,6 +546,15 @@
     const ANIME_SITES = new Set(['9anime', 'hianime', 'animepahe', 'crunchyroll', 'animeonsen', 'animesnatch', 'anisnatch', 'animeparadise', 'anikura', 'anikage', 'animekisa', 'animedex', 'watchanimex', 'anilover', 'animelover', 'anihq', 'anify', 'animekai', 'animegogo', 'gogoanime', 'anichan', 'anistream', 'animestream', 'kawaiianime', 'meguanimes', 'yumezone', 'yenime', 'aniclover', 'kotoplay', 'anisuge', 'reanime', 'anidream', 'miruro', 'anivault', 'gotaku', 'animex', 'anilight', 'nekowatch', 'anidap', 'anixo', 'justanime', 'weebtube', 'kickassanime', 'animenexus', 'zanix', 'kuroko', 'animey', 'aniwave', '123anime', 'anizone', 'animo', 'animotvslash', 'animetvplus', 'anihost', '2dhive', 'tsukuyomi', 'kyren', 'shonen', 'tatakai', 'enma', 'pahenime', 'banime', 'sakusaku', 'kototv', 'zenbu']);
     const CARTOON_SITES = new Set(['funniermoments', 'megacartoons', 'toontales', 'supercartoons', 'eddvault']);
 
+    function matchesLibraryItem(item, tokens, sourceSite, progress) {
+        if (sourceSite && item.host !== sourceSite) return false;
+        if (progress === 'watching' && !item.inProgress) return false;
+        if (progress === 'done' && !item.done) return false;
+        if (!tokens.length) return true;
+        const hay = `${item.title} ${item.host} ${item.meta.showTitle || ''} ${item.meta.siteName || ''} ${item.bms.map(b => b.label).join(' ')}`.toLowerCase();
+        return tokens.every(tok => hay.includes(tok));
+    }
+
     function classifyLibraryMedia({ pageUrl, siteName, title, hints, type, kind, medium } = {}) {
         let route = '';
         let hostLabels = [];
@@ -583,7 +610,7 @@
         for (const [k, list] of Object.entries(isPlainObject(data.bookmarks) ? data.bookmarks : {})) {
             if (!BOOKMARK_KEY_RE.test(k) || !Array.isArray(list)) continue;
             const clean = list.filter(b => isPlainObject(b) && finiteNum(b.t) !== null && b.t >= 0)
-                .slice(0, 500).map(b => ({ t: b.t, label: String(b.label == null ? '' : b.label).slice(0, 120) }));
+                .slice(0, 500).map(b => ({ t: b.t, ...(Number.isFinite(b.end) && b.end > b.t ? { end: b.end } : {}), label: String(b.label == null ? '' : b.label).slice(0, 120) }));
             if (clean.length) bookmarks[k] = clean;
         }
         const history = {};
@@ -647,6 +674,7 @@
         restoreBackup,
         sanitizePageMeta,
         classifyLibraryMedia,
+        matchesLibraryItem,
         LIBRARY_TYPES,
         withoutResumeTime,
         sanitizeBackup,
@@ -656,7 +684,7 @@
         IS_FIREFOX,
         GRAPHICS_PRESETS,
         normalizeGraphicsPreset,
-        graphicsBudget,
+        graphicsBudget, mobileGraphicsBudget,
         DEEP_SETTINGS: Object.freeze(['audio', 'subtitles', 'gestures', 'mouse', 'memory']),
         DEFAULT_SETTINGS,
         DEFAULT_KEYMAP,

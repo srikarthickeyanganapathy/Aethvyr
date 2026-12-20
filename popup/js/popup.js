@@ -176,12 +176,13 @@
             $('export-btn').disabled = !!res.player.exporting || (s && s.type === 'dash');
             $('export-btn').textContent = res.player.exporting ? 'Saving…' : live ? 'Record / save' : 'Download';
         }
+        $('protected-help').hidden = !res.drm;
         renderStreams(res.streams || []);
         // Explain why nothing is playable on DRM / proprietary-protocol sites (YouTube, Netflix…).
         const empty = $('empty-copy');
         if (!(res.streams || []).length) {
             const copy = res.drm
-                ? `This site uses DRM (${(res.drm.keySystem || 'encrypted media').replace(/^com\./, '')}). Protected video can only be decrypted by the site's own player.`
+                ? `This site uses DRM (${(res.drm.keySystem || 'encrypted media').replace(/^com\./, '')}). Protected frames are unavailable for export.`
                 : res.proprietaryMse
                     ? 'This site streams with its own protocol (no HLS/DASH link on the network), so only its own player can drive it. Try a site that serves .m3u8, .mpd or MP4.'
                     : 'Looking for videos… Start the video on the page if nothing appears.';
@@ -403,7 +404,27 @@
     }
 
     /** Writes settings into the form; `skip` (the control being edited) is left alone. */
+    function showGraphicsChoice(value) {
+        const descriptions = {
+            off: 'No GPU enhancement selected.',
+            auto: 'Selects edge scaling, sharpening or compression cleanup based on your device and video.',
+            bilateral: 'Filters noise in flat areas while protecting edges.',
+            lanczos: 'Resamples with a 16-tap filter and sharpens the result.',
+            detail: 'Reconstructs 2x detail using a small neural network. Up to 1080p input. Requires a non-Eco profile.',
+            directional: 'Reconstructs diagonal edges when enlarging video. At native size it sharpens only.',
+            motion: 'Experimental intermediate frames for 12-33 fps, up to 1080p. Disabled in Eco.',
+            anime4k: 'Anime4K small model for line work and animation.',
+            'anime4k-hq': 'Anime4K medium model with higher GPU demand.',
+            natural: 'Applies gentle sharpening.',
+            cas: 'Adjusts sharpening to local contrast.',
+            deblock: 'Softens compression blocks before sharpening.'
+        };
+        $('quick-shader').value = value;
+        $('quick-description').textContent = descriptions[value] || descriptions.off;
+    }
+
     function fillForm(skip) {
+        showGraphicsChoice(settings.shader);
         for (const el of $('settings-form').elements) {
             if (!el.name || el === skip) continue;
             const v = readPath(settings, el.name);
@@ -503,11 +524,22 @@
     // Init
     // -------------------------------------------------------------------
     document.addEventListener('DOMContentLoaded', async () => {
+        $('build-number').textContent = api.runtime.getManifest().version;
         $('version').textContent = `Aethvyr v${api.runtime.getManifest().version}`;
         const [tab] = await api.tabs.query({ active: true, currentWindow: true }).catch(() => []);
         tabId = tab ? tab.id : null;
 
-        for (const [value, label] of S.GRAPHICS_PRESETS) $('s-shader').add(new Option(label, value));
+        for (const [value, label] of S.GRAPHICS_PRESETS) {
+            $('s-shader').add(new Option(label, value));
+            $('quick-shader').add(new Option(label, value));
+        }
+        $('quick-shader').addEventListener('change', async event => {
+            const shader = event.target.value;
+            showGraphicsChoice(shader);
+            await saveSettings(next => { next.shader = shader; }, 'Video enhancement');
+            fillForm();
+        });
+        $('s-shader').addEventListener('change', event => showGraphicsChoice(event.target.value));
         await loadSettings();
         setupSiteToggle(tab); // needs the loaded settings
         checkPermissions();
@@ -568,8 +600,28 @@
             }
             document.querySelector('.popup-main').scrollTop = 0;
         }
-        for (const button of panelButtons) button.addEventListener('click', () => showPanel(button.dataset.panel));
+        panelButtons.forEach((button, index) => {
+            button.addEventListener('click', () => showPanel(button.dataset.panel));
+            button.addEventListener('keydown', event => {
+                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                const n = panelButtons.length;
+                const to = { ArrowRight: (index + 1) % n, ArrowLeft: (index + n - 1) % n, Home: 0, End: n - 1 };
+                if (!Object.hasOwn(to, event.key)) return;
+                event.preventDefault();
+                const next = panelButtons[to[event.key]];
+                next.focus();
+                showPanel(next.dataset.panel);
+            });
+        });
         document.querySelector('.skip-link').addEventListener('click', () => showPanel('streams-panel'));
+        $('graphics-settings').addEventListener('click', () => {
+            showPanel('settings-panel');
+            $('settings').open = true;
+            $('settings-search').value = '';
+            $('settings-search').dispatchEvent(new Event('input'));
+            $('s-shader').focus();
+            $('s-shader').scrollIntoView({block:'center'});
+        });
         if (inTab && location.hash === '#settings') { showPanel('settings-panel'); $('backup-import').focus(); }
         $('backup-export').addEventListener('click', async () => {
             try {

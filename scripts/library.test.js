@@ -35,3 +35,25 @@ test('numbered animation specials retain fractional numbering in season zero', (
     const meta = classifyLibraryMedia({title:'Observatory OVA 2.5',medium:'anime'});
     assert.deepEqual(meta,{kind:'series',medium:'anime',season:0,episode:2.5});
 });
+
+const sample = {
+    title: 'Episode 7', host: 'cinema.example', meta: {showTitle: 'Night Sky'},
+    bms: [{label: 'First Sunrise'}], inProgress: true, done: false
+};
+const { matchesLibraryItem } = globalThis.VelostreamShared;
+
+test('library search combines series, title, site and bookmark words', () => {
+    assert.ok(matchesLibraryItem(sample, ['sky','7','cinema','sunrise'], '', ''));
+    assert.ok(!matchesLibraryItem(sample, ['sky','sunset'], '', ''));
+    assert.ok(!matchesLibraryItem({...sample, bms: []}, ['sunrise'], '', ''));
+});
+
+test('progress and source filters work together even without search text', () => {
+    assert.ok(matchesLibraryItem(sample, [], sample.host, 'watching'));
+    assert.ok(!matchesLibraryItem(sample, [], 'other.example', 'watching'));
+    assert.ok(!matchesLibraryItem(sample, [], '', 'done'));
+    const finished = {...sample, done: true, inProgress: false};
+    assert.ok(matchesLibraryItem(finished, ['sky'], sample.host, 'done'));
+    assert.ok(!matchesLibraryItem(finished, [], '', 'watching'));
+    assert.ok(matchesLibraryItem(finished, [], '', ''));
+});

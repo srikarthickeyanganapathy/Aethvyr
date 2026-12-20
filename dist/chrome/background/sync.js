@@ -310,7 +310,9 @@ function sanitizeBookmarkList(list) {
         const t = Array.isArray(b) ? b[0] : (isObj(b) ? b.t : null);
         const label = Array.isArray(b) ? b[1] : (isObj(b) ? b.label : '');
         if (!fin(t) || t < 0 || t > 1e7) continue;
-        out.push([round1(t), syncLabel(label == null ? '' : String(label), 120)]);
+        const end = Array.isArray(b) ? b[2] : b.end;
+        const text = syncLabel(label == null ? '' : String(label), 120);
+        out.push(fin(end) && end > t && end <= 1e7 ? [t, text, end] : [round1(t), text]);
     }
     return out;
 }
@@ -383,6 +385,26 @@ const SANITIZE = {
 // ---------------------------------------------------------------------------
 // Settings subset
 // ---------------------------------------------------------------------------
+function syncPlaybackSetup(setup) {
+    const out = {};
+    if (typeof setup.shader === 'string' && /^[a-z0-9-]{1,32}$/.test(setup.shader)) out.shader = setup.shader;
+    if (Number.isFinite(setup.shaderStrength)) out.shaderStrength = setup.shaderStrength;
+    for (const group of ['audio','subtitles','color']) {
+        const defaults = globalThis.VelostreamShared?.DEFAULT_SETTINGS?.[group];
+        if (!defaults || !isObj(setup[group])) continue;
+        const fields = {};
+        for (const [key, original] of Object.entries(defaults)) {
+            const value = setup[group][key];
+            if (typeof value !== typeof original) continue;
+            if (typeof value === 'boolean' || Number.isFinite(value) ||
+                (typeof value === 'string' && /^#?[a-zA-Z0-9-]{1,32}$/.test(value))) fields[key] = value;
+            if (key === 'eq' && Array.isArray(value) && value.length === 5 && value.every(Number.isFinite)) fields.eq = value;
+        }
+        out[group] = fields;
+    }
+    return out;
+}
+
 function syncedSubset(merged) {
     const o = clone(merged) || {};
     for (const p of DEVICE_SPECIFIC_SETTINGS) setPath(o, p, undefined);
@@ -394,6 +416,7 @@ function syncedSubset(merged) {
             ['defaultSpeed','qualityCap','shaderStrength','subSize','skipSeconds'].includes(key) && Number.isFinite(value))));
     o.filterPresets = (o.filterPresets || []).filter(p => isObj(p) && isObj(p.values)).slice(-20).map(p => ({
         name: syncLabel(p.name, 40),
+        ...(isObj(p.setup) ? { setup: syncPlaybackSetup(p.setup) } : {}),
         values: Object.fromEntries(Object.entries(p.values).filter(([k, v]) =>
             ['brightness','contrast','saturate','hue','warmth','sharpness'].includes(k) && Number.isFinite(v)))
     }));
@@ -426,11 +449,12 @@ const compactBookmarks = (list) => sanitizeBookmarkList(list) || [];
 
 function unionBookmarks(a, b) {
     const map = new Map();
-    for (const [t, label] of [...a, ...b]) {
-        const prev = map.get(t);
-        if (prev === undefined || label > prev) map.set(t, label);
+    for (const row of [...a, ...b]) {
+        const id = row[0] + '/' + (row[2] ?? '');
+        const prev = map.get(id);
+        if (!prev || row[1] > prev[1]) map.set(id, row);
     }
-    return [...map.entries()].sort((x, y) => x[0] - y[0]).slice(0, BM_MAX);
+    return [...map.values()].sort((x, y) => x[0] - y[0] || (x[2] || 0) - (y[2] || 0)).slice(0, BM_MAX);
 }
 
 /** fs_library -> syncable parts (favorites / collections with valid ids, keys and names). */
@@ -727,7 +751,7 @@ function createSync(api, S, clock, writeStorage) {
                     at = Math.max(lat, rat);
                 }
                 if (canon(list) !== canon(llist) || (lraw === undefined && list.length)) {
-                    writes[lkey] = list.map(([t, label]) => ({ t, label }));
+                    writes[lkey] = list.map(([t, label, end]) => end == null ? { t, label } : { t, label, end });
                 }
                 if (at && state.bmAt[k] !== at) { state.bmAt[k] = at; stateChanged = true; }
             }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="popup-root">
 
 <head>
     <meta charset="UTF-8">
@@ -14,7 +14,7 @@
     <div id="app" data-accent="blue">
         <header class="app-header">
             <img class="app-icon" src="../icons/icon-48.png" alt="" width="28" height="28">
-            <h1>Aethvyr</h1>
+            <h1>Aethvyr <small id="build-number"></small></h1>
             <span id="status-pill" class="status-pill" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">Ready</span></span>
             <a class="icon-btn header-library" href="library.html" target="_blank" rel="noopener noreferrer" aria-label="Open library" title="Open library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z"/></svg></a>
         </header>
@@ -35,25 +35,21 @@
             <button type="button" id="grant-permission" class="btn btn-primary">Allow access to websites</button>
         </section>
 
-        <section class="bento" aria-label="Engine telemetry">
-            <div class="card tile">
-                <div class="tile-label">Bandwidth</div>
-                <div class="tile-value num" id="stat-bandwidth">0 Mbps</div>
-                <svg class="spark" id="spark" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="" /></svg>
-            </div>
-            <div class="card tile">
-                <div class="tile-label">Buffer &amp; workers</div>
-                <div class="tile-value num" id="stat-cache">— • 0×</div>
-                <div class="tile-sub num" id="stat-ahead">Idle</div>
-            </div>
-        </section>
-        <span id="stat-active" class="sr-only">0</span>
         <div class="btn-row">
-            <button class="btn btn-quiet small" type="button" id="open-local">Open Local File</button>
+            <button class="btn btn-primary small" type="button" id="open-local">Open local file</button>
             <button class="btn btn-quiet small" type="button" id="cinema" aria-pressed="false" hidden>Cinema mode</button>
             <a class="btn btn-quiet small" href="guide.html" target="_blank" rel="noopener">Feature guide</a>
         </div>
 
+        <section class="card quick-graphics" aria-labelledby="quick-title">
+            <div class="quick-title">
+                <label id="quick-title" for="quick-shader">GPU enhancement</label>
+                <button class="btn small btn-quiet" type="button" id="graphics-settings">Settings</button>
+            </div>
+            <select id="quick-shader" aria-describedby="quick-description"></select>
+            <p class="muted" id="quick-description" role="status"></p>
+        </section>
+        <p class="card muted" id="protected-help" hidden>Protected playback detected. Keep watching in the website player. When available, choose Lightweight shortcuts or Enhancement only below to use Aethvyr on the page.</p>
         <section class="card" id="playback-modes" hidden aria-label="Playback modes and controls">
             <label id="cinema-light-label" hidden>Theater background<select id="cinema-light"><option value="dim">Dim</option><option value="dark" selected>Dark</option><option value="black">Black</option></select></label>
             <label id="native-mode-label">Website playback
@@ -111,14 +107,35 @@
 
         <form id="paste-form" class="paste" novalidate>
             <label for="paste-url" class="sr-only">Play any stream link</label>
-            <input type="url" id="paste-url" placeholder="Play any .m3u8 / .mpd / .mp4 URL…" autocomplete="off" spellcheck="false" inputmode="url">
+            <input type="url" id="paste-url" placeholder="Paste an HLS, DASH or MP4 link" autocomplete="off" spellcheck="false" inputmode="url">
             <button type="submit" class="go" aria-label="Play this link">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </button>
         </form>
 
+        <details class="card fold">
+            <summary><span class="section-title">Playback diagnostics</span></summary>
+            <section class="bento" aria-label="Engine telemetry">
+                <div class="card tile">
+                    <div class="tile-label">Bandwidth</div>
+                    <div class="tile-value num" id="stat-bandwidth">0 Mbps</div>
+                    <svg class="spark" id="spark" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="" /></svg>
+                </div>
+                <div class="card tile">
+                    <div class="tile-label">Buffer &amp; workers</div>
+                    <div class="tile-value num" id="stat-cache">— • 0×</div>
+                    <div class="tile-sub num" id="stat-ahead">Idle</div>
+                </div>
+            </section>
+            <span id="stat-active" class="sr-only">0</span>
+        </details>
         </div>
         <div id="activity-panel" class="popup-panel" hidden>
+        <nav class="library-links" aria-label="Library shortcuts">
+            <a class="btn small" href="library.html#queue" target="_blank" rel="noopener">Queue</a>
+            <a class="btn small" href="library.html#favorites" target="_blank" rel="noopener">Favorites</a>
+            <a class="btn small" href="library.html#offline" target="_blank" rel="noopener">Offline</a>
+        </nav>
         <details id="history" class="card fold" open>
             <summary><span class="section-title">Continue watching</span><span id="history-count" class="count num">0</span></summary>
             <ul id="history-list" class="history-list"></ul>

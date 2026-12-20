@@ -9,6 +9,13 @@
 | 5. Whisper (implemented) | Sentence practice, vocabulary exports and capability-gated browser-local language tools. See [desktop verification and model limits](FOUNDATION.md#phase-5-whisper). |
 | 6. Experimental research (complete) | Six browser experiments evaluated. Production release decisions, raw measurements and reproduction commands are in the [research report](PHASE6.md). |
 
+## Popup and Library follow-up
+
+1. Run the Chromium library checks with the built extension and a clean profile. Check that the slash shortcut focuses search, Escape clears only the query, and Clear filters restores all results without changing the layout or sort order.
+2. Check the popup at 360 px and the Library at 320, 768 and 1280 px. Repeat in Firefox, with enlarged text and high contrast. Verify visible focus, screen reader announcements and the order of playback controls.
+3. Test a mixed library with multiple sites, completed episodes and named bookmarks. Confirm that the navigation totals stay stable and that Queue, Favorites and Offline open the correct section from Activity.
+4. Review the player controls during full-screen and lightweight playback. Prioritize any actions that require leaving playback or cannot be reached by keyboard.
+
 ## Benchmark protocol
 
 Compare the site's native player with Aethvyr using the same browser version, device, media,

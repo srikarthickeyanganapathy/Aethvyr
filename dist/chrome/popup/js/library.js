@@ -55,6 +55,7 @@
     const bookmarks = new Map(); // history key -> [{t, label}]
     let view = 'recent';
     let query = '';
+    let progress = '';
     let searchTimer = 0;
     let sort = 'recent';
     const openPanels = new Set(); // `${scope}|${key}|cols` / `${scope}|${key}|bms`
@@ -250,16 +251,11 @@
         return items;
     }
 
-    function matches(item, tokens) {
-        if (!tokens.length) return true;
-        const hay = `${item.title} ${item.host} ${item.meta.showTitle || ''} ${item.meta.siteName || ''}`.toLowerCase();
-        return tokens.every(tok => hay.includes(tok));
-    }
-
     const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
     function sortItems(list) {
         const byRecent = (a, b) => b.updatedAt - a.updatedAt;
+        if (sort === 'oldest') return list.sort((a, b) => byRecent(b, a));
         if (sort === 'title') return list.sort((a, b) => collator.compare(a.title, b.title) || byRecent(a, b));
         if (sort === 'progress') return list.sort((a, b) => b.pct - a.pct || byRecent(a, b));
         return list.sort(byRecent);
@@ -440,7 +436,7 @@
     }
 
     function emptyMarkup(text, searching) {
-        return `<div class="card lib-empty"><p class="muted">${esc(text)}</p>${searching ? '<button type="button" class="btn small" data-action="clear-search" data-scope="" data-key="">Clear search</button>' : ''}</div>`;
+        return `<div class="card lib-empty"><p class="muted">${esc(text)}</p>${searching ? '<button type="button" class="btn small" data-action="clear-search" data-scope="" data-key="">Clear filters</button>' : ''}</div>`;
     }
 
     // -------------------------------------------------------------------
@@ -451,13 +447,23 @@
         renderTimer = setTimeout(render, delay == null ? 150 : delay);
     }
 
+    function clearFilters() {
+        clearTimeout(searchTimer);
+        $('search').value = query = '';
+        $('source-site').value = sourceSite = '';
+        $('watch-progress').value = progress = '';
+        render();
+        $('search').focus();
+        announce('Filters cleared');
+    }
+
     function render() {
         clearTimeout(renderTimer);
         uid = 0;
         const deviceView = view === 'local' || view === 'offline';
         document.querySelector('.lib-toolbar').hidden = deviceView || ['queue','statistics'].includes(view);
-        const allItems = buildItems();
-        const sources = [...new Set(allItems.map(i => i.host).filter(Boolean))].sort(collator.compare);
+        const items = buildItems();
+        const sources = [...new Set(items.map(i => i.host).filter(Boolean))].sort(collator.compare);
         if (sourceSite && !sources.includes(sourceSite)) sourceSite = '';
         const siteControl = $('source-site');
         const siteSignature = sources.join(' ');
@@ -466,9 +472,11 @@
             siteControl.dataset.sources = siteSignature;
         }
         siteControl.value = sourceSite;
-        const items = allItems.filter(i => !sourceSite || i.host === sourceSite);
         const byKey = new Map(items.map(i => [i.key, i]));
         const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+        const matches = item => S.matchesLibraryItem(item, tokens, sourceSite, progress);
+        const filtering = !!(tokens.length || sourceSite || progress);
+        $('reset-filters').hidden = !filtering;
         const groups = seriesGroups(items);
         const counts = {
             series: groups.size,
@@ -502,7 +510,7 @@
         let countText;
         $('new-collection').hidden = view !== 'collections';
         if (view === 'queue') {
-            const rows = (queue.keys || []).map(key=>allItems.find(i=>i.key===key)).filter(Boolean);
+            const rows = (queue.keys || []).map(key=>byKey.get(key)).filter(Boolean);
             const button = (op,text,key='',disabled=false) => `<button class="btn small" ${ctl('queue-'+op,'queue',key)} ${disabled?'disabled':''}>${text}</button>`;
             markup = `<div class="vc-actions">${button('clear','Clear queue','',!rows.length)} ${button('restore','Restore previous queue','',!queue.previous?.length)} ${button('shuffle','Shuffle','',rows.length<2)} ${button('repeat','Repeat: '+(queue.repeat?'on':'off'))} ${button('autoplay','Autoplay countdown: '+(queue.autoplay?'on':'off'))}</div>` +
                 (rows.length ? '<ol>'+rows.map((item,i)=>`<li class="card"><strong>${esc(item.title)}</strong><div class="vc-actions">${button('start','Play',item.key)} ${button('up','Move up',item.key,!i)} ${button('down','Move down',item.key,i===rows.length-1)} ${button('remove','Remove',item.key)}</div></li>`).join('')+'</ol>' : emptyMarkup(VIEWS.queue.empty));
@@ -517,9 +525,9 @@
             const shelves = [...groups].map(([key, list]) => [key, list.filter(i => view === 'series' || i.category === view)]).filter(([, list]) => list.length)
                 .map(([key, list]) => ({ ...list.reduce((a, b) => a.updatedAt > b.updatedAt ? a : b), groupKey: key, list }));
             const singles = items.filter(i => i.category === view && !i.episodic);
-            const shown = sortItems([...shelves, ...singles].filter(i => i.list ? i.list.some(ep => matches(ep, tokens)) : matches(i, tokens)));
+            const shown = sortItems([...shelves, ...singles].filter(i => i.list ? i.list.some(matches) : matches(i)));
             markup = shown.length ? `<ul class="lib-grid">${shown.map(i => i.list ? seriesCard(i.groupKey, i.list) : cardMarkup(i, 'main', 3, null)).join('')}</ul>` :
-                emptyMarkup(tokens.length ? 'No titles match your search.' : VIEWS[view].empty, !!tokens.length);
+                emptyMarkup(filtering ? 'No titles match these filters.' : VIEWS[view].empty, filtering);
             countText = plural(shown.length, 'title');
         } else if (view === 'collections') {
             if (!library.collections.length) {
@@ -529,11 +537,11 @@
                 let shown = 0;
                 markup = library.collections.map((c, ci) => {
                     const all = c.keys.map(k => byKey.get(k)).filter(Boolean);
-                    const list = sortItems(all.filter(i => matches(i, tokens)));
+                    const list = sortItems(all.filter(matches));
                     shown += list.length;
                     const body = list.length
                         ? listMarkup(list, c.id, 4, c)
-                        : `<p class="muted lib-col-empty">${all.length ? 'No videos in this collection match your search.' : 'Empty. Open “Collections” on any video to add it here.'}</p>`;
+                        : `<p class="muted lib-col-empty">${all.length ? 'No videos in this collection match these filters.' : 'Empty. Open “Collections” on any video to add it here.'}</p>`;
                     return `<section class="lib-collection" aria-labelledby="col-h-${ci}">
                         <div class="lib-col-head">
                             <h3 id="col-h-${ci}" class="lib-col-title"><span class="ellipsis">${esc(c.name)}</span> <span class="count num">${plural(all.length, 'video')}</span></h3>
@@ -545,15 +553,15 @@
                         ${body}
                     </section>`;
                 }).join('');
-                countText = `${plural(library.collections.length, 'collection')}${tokens.length ? ` · ${plural(shown, 'match', 'matches')}` : ''}`;
+                countText = `${plural(library.collections.length, 'collection')}${filtering ? ` · ${plural(shown, 'match', 'matches')}` : ''}`;
             }
         } else {
             const base = items.filter(i => view === 'continue' ? i.inProgress : view === 'favorites' ? i.fav : view === 'bookmarked' ? i.bms.length > 0 : view === 'movies' ? i.meta.kind === 'movie' : view === 'education' ? i.category === 'education' : view === 'video' ? i.category === 'video' : true);
-            const list = sortItems(base.filter(i => matches(i, tokens)));
+            const list = sortItems(base.filter(matches));
             if (!base.length) markup = emptyMarkup(VIEWS[view].empty);
             else if (!list.length) markup = emptyMarkup(`No videos here match “${query.trim()}”.`, true);
             else markup = listMarkup(list, 'main', 3, null);
-            countText = tokens.length ? `${list.length} of ${plural(base.length, 'video')} match` : plural(base.length, 'video');
+            countText = filtering ? `${list.length} of ${plural(base.length, 'video')} match` : plural(base.length, 'video');
         }
         if ($('result-count').textContent !== countText) $('result-count').textContent = countText;
         if ($('view-title').textContent !== VIEWS[view].title) $('view-title').textContent = VIEWS[view].title;
@@ -827,12 +835,7 @@
                 break;
             }
             case 'clear-search':
-                clearTimeout(searchTimer);
-                $('search').value = '';
-                query = '';
-                render();
-                $('search').focus();
-                announce('Search cleared');
+                clearFilters();
                 break;
             case 'open':
             case 'bm-open': {
@@ -1152,6 +1155,19 @@
             }
         }, true);
 
+        $('reset-filters').addEventListener('click', clearFilters);
+        $('watch-progress').addEventListener('change', event => {
+            progress = event.target.value;
+            render();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing ||
+                event.target.isContentEditable || event.target.closest('input, textarea, select, dialog') ||
+                document.querySelector('.lib-toolbar').hidden || document.querySelector('dialog[open]')) return;
+            event.preventDefault();
+            $('search').focus();
+            $('search').select();
+        });
         $('search').addEventListener('input', () => {
             clearTimeout(searchTimer);
             searchTimer = setTimeout(() => {

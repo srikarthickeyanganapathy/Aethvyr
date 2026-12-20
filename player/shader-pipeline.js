@@ -26,8 +26,8 @@
 (function () {
     'use strict';
 
-    const PRESETS = ['off', 'cas', 'deblock', 'anime4k', 'anime4k-hq'];
-    const STEP_DOWN = Object.freeze({ 'anime4k-hq': 'anime4k', anime4k: 'cas', cas: 'off', deblock: 'cas' });
+    const PRESETS = ['off', 'cas', 'bilateral', 'lanczos', 'detail', 'directional', 'motion', 'deblock', 'anime4k', 'anime4k-hq'];
+    const STEP_DOWN = Object.freeze({ 'anime4k-hq': 'anime4k', anime4k: 'cas', bilateral: 'off', lanczos: 'cas', detail: 'directional', directional: 'cas', motion: 'off', cas: 'off', deblock: 'cas' });
 
     /** Neutral colour grading values (configure({ color }) units). */
     const COLOR_NEUTRAL = Object.freeze({ gamma: 1, vibrance: 0, temperature: 0, tint: 0, shadows: 0, highlights: 0 });
@@ -217,7 +217,60 @@ void main() {
     const FS_COPY = HEADER + `
 void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
 
-    const BUILTIN = { cas: FS_CAS, lanczos: FS_LANCZOS, a4k: FS_A4K, copy: FS_COPY, deblock: FS_DEBLOCK, color: FS_COLOR };
+    // Reconstruct diagonals from the less discontinuous pair. Limit correction
+    // to the centre of source cells to preserve exact source samples.
+    const FS_DIRECTIONAL = HEADER + `
+void main() {
+    vec2 p = vUv * uInSize - 0.5;
+    vec2 base = (floor(p) + 0.5) / uInSize;
+    vec2 f = fract(p);
+    vec3 a = px(base, vec2(0.0)), b = px(base, vec2(1.0,0.0));
+    vec3 c = px(base, vec2(0.0,1.0)), d = px(base, vec2(1.0));
+    float diff = abs(luma(a-d)) - abs(luma(b-c));
+    vec3 diag = diff < 0.0 ? mix(a,d,(f.x+f.y)*0.5) : mix(c,b,(1.0+f.x-f.y)*0.5);
+    vec2 centre = 1.0 - abs(f*2.0-1.0);
+    float weight = centre.x * centre.y * smoothstep(0.025,0.22,abs(diff));
+    outColor = vec4(mix(texture(uTex,vUv).rgb,diag,weight),1.0);
+}`;
+
+    // One-step normal flow estimate. Reject large changes instead of
+    // dissolving across cuts. The previous frame is an inverted FBO.
+    const FS_MOTION = HEADER + `
+uniform sampler2D uPrevious;
+vec3 prior(vec2 uv) { return texture(uPrevious, vec2(uv.x,1.0-uv.y)).rgb; }
+void main() {
+    vec3 now = texture(uTex,vUv).rgb;
+    vec3 old = prior(vUv);
+    vec2 grad = 0.5 * vec2(
+        luma(px(vUv,vec2(1,0))-px(vUv,vec2(-1,0))),
+        luma(px(vUv,vec2(0,1))-px(vUv,vec2(0,-1))));
+    vec2 shift = clamp(grad*luma(old-now)/(0.003+dot(grad,grad)),vec2(-2),vec2(2))*0.5/uInSize;
+    vec3 mid = 0.5*(prior(vUv-shift)+texture(uTex,vUv+shift).rgb);
+    float cut = smoothstep(0.15,0.48,length(now-old));
+    outColor = vec4(mix(mid,now,cut),1.0);
+}`;
+
+    // Spatial bilateral filter. Use RGB distance to preserve equal-luma colour boundaries.
+    const FS_BILATERAL = HEADER + `
+void main() {
+    vec3 center = texture(uTex, vUv).rgb;
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    float sigma = mix(0.025, 0.16, uStrength);
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            vec2 offset = vec2(x, y);
+            vec3 sampleColor = px(vUv, offset);
+            vec3 diff = sampleColor - center;
+            float w = exp(-0.5 * (dot(offset, offset) + dot(diff, diff) / (sigma * sigma)));
+            sum += w * sampleColor;
+            total += w;
+        }
+    }
+    outColor = vec4(mix(center, sum / total, uStrength), 1.0);
+}`;
+
+    const BUILTIN = { bilateral: FS_BILATERAL, directional: FS_DIRECTIONAL, motion: FS_MOTION, cas: FS_CAS, lanczos: FS_LANCZOS, a4k: FS_A4K, copy: FS_COPY, deblock: FS_DEBLOCK, color: FS_COLOR };
 
     function isSupported() {
         try {
@@ -411,7 +464,7 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             const p = h.p;
             const u = n => gl.getUniformLocation(p, n);
             return {
-                p, shaders: h.shaders, uTex: u('uTex'), uIn: u('uInSize'), uOut: u('uOutSize'), uStr: u('uStrength'), uFrame: u('uFrame'), uFbo: u('uFbo'),
+                p, shaders: h.shaders, uTex: u('uTex'), uPrevious: u('uPrevious'), uIn: u('uInSize'), uOut: u('uOutSize'), uStr: u('uStrength'), uFrame: u('uFrame'), uFbo: u('uFbo'),
                 uColorA: u('uColorA'), uColorB: u('uColorB'),
                 binds: binds.map(n => ({ raw: u(`${n}_raw`), size: u(`${n}_size`), pt: u(`${n}_pt`), flip: u(`${n}_flip`) }))
             };
@@ -451,9 +504,13 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             if (typeof maxRenderRes === 'number' && maxRenderRes > 0) this.maxRenderRes = maxRenderRes;
             if (color !== undefined) this.color = normalizeColor(color);
             let next = PRESETS.includes(preset) ? preset : this.preset;
-            if (this.strength === 0 && (next === 'cas' || next === 'deblock')) next = 'off';
+            if (this.strength === 0 && ['cas', 'bilateral', 'deblock', 'directional'].includes(next)) next = 'off';
             if ((next !== 'off' || this.colorOn) && !this.init()) { this.preset = 'off'; return false; }
             const wasActive = this.active;
+            if (next !== this.preset) {
+                this.path = '';
+                this.loadCap = 0;
+            }
             this.preset = next;
             // Stay hidden (the <video> shows through) until a real frame has been drawn: no black flash.
             if (!this.active) { this.canvas.hidden = true; this.drawn = false; } else if (!wasActive) this.drawn = false;
@@ -488,6 +545,10 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             const dpr = Math.min(3, window.devicePixelRatio || 1);
             let w = Math.max(2, Math.round(this.contentRect.w * dpr));
             let h = Math.max(2, Math.round(this.contentRect.h * dpr));
+            if (this.preset === 'detail' && this.video.videoWidth && this.video.videoHeight) {
+                w = this.video.videoWidth * 2;
+                h = this.video.videoHeight * 2;
+            }
             const sourceHeight = this.preset === 'cas' ? this.video.videoHeight : 0;
             const textureLimit = this.textureLimit || (this.textureLimit = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE));
             const targetHeight = Math.min(Math.max(h, sourceHeight), this.maxRenderRes, this.loadCap || Infinity, textureLimit, textureLimit * h / w);
@@ -515,7 +576,13 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
                 const fb = gl.createFramebuffer();
                 gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
                 gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+                const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                if (!complete) {
+                    gl.deleteFramebuffer(fb);
+                    gl.deleteTexture(tex);
+                    throw new Error('Insufficient GPU memory for this effect');
+                }
                 t = { fb, tex, w, h, float, used: 0 };
                 this.targets.set(name, t);
             }
@@ -596,6 +663,17 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
                 return;
             }
             this.frame++;
+            try {
+                this.present(vw, vh, W, H);
+            } catch (error) {
+                if (!gl.isContextLost()) {
+                    this.releaseTargets();
+                    this.fail(error.message);
+                }
+            }
+        }
+
+        present(vw, vh, W, H) {
             const grade = this.colorOn;
             // The preset renders straight to the canvas, or into a W x H target the colour pass reads.
             const out = grade && this.preset !== 'off' ? this.target('grade', W, H, this.floatRT) : null;
@@ -615,6 +693,66 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             const P = this.programs;
             const video = this.videoTex;
             switch (this.preset) {
+                case 'detail': {
+                    if (W === vw * 2 && H === vh * 2 && vw <= 1920 && vh <= 1080 && !this.detailFailed) {
+                        try {
+                            P.detail ||= this.link(HEADER + this.hooks.detailFragment());
+                            this.pass(P.detail, video, vw, vh, out, W, H);
+                            return 'Detail 2x WebGL2 CNN';
+                        } catch {
+                            this.detailFailed = true;
+                        }
+                    }
+                    this.pass(P.directional, video, vw, vh, out, W, H);
+                    return this.detailFailed ? 'edge-directed (CNN unavailable)' : 'edge-directed (render cap)';
+                }
+                case 'bilateral':
+                    this.pass(P.bilateral, video, vw, vh, out, W, H);
+                    return 'bilateral noise reduction';
+                case 'lanczos': {
+                    const scaled = this.target('resampled', W, H, false);
+                    this.pass(P.lanczos, video, vw, vh, scaled, W, H);
+                    this.pass(P.cas, scaled.tex, W, H, out, W, H);
+                    return 'Lanczos 2 + CAS';
+                }
+                case 'directional': {
+                    if (W <= vw && H <= vh) {
+                        this.pass(P.cas, video, vw, vh, out, W, H);
+                        return 'native + CAS';
+                    }
+                    const up = this.target('edge', W, H, false);
+                    this.pass(P.directional, video, vw, vh, up, W, H);
+                    this.pass(P.cas, up.tex, W, H, out, W, H);
+                    return 'edge-directed + CAS';
+                }
+                case 'motion': {
+                    if (!this.motionTime || vw > 1920 || vh > 1080) {
+                        this.pass(P.copy, video, vw, vh, out, W, H);
+                        return 'original timing';
+                    }
+                    const last = this.targets.get('previous');
+                    const previous = this.target('previous', vw, vh, false);
+                    const interpolate = last === previous && this.motionDelay > 0;
+                    if (interpolate) {
+                        const gl = this.gl;
+                        gl.activeTexture(gl.TEXTURE1);
+                        gl.bindTexture(gl.TEXTURE_2D, previous.tex);
+                        gl.useProgram(P.motion.p);
+                        gl.uniform1i(P.motion.uPrevious, 1);
+                        this.pass(P.motion, video, vw, vh, out, W, H);
+                        gl.activeTexture(gl.TEXTURE1);
+                        gl.bindTexture(gl.TEXTURE_2D, null);
+                        gl.activeTexture(gl.TEXTURE0);
+                        this.motionTimer = setTimeout(() => {
+                            this.motionTimer = 0;
+                            if (!this.running || !this.active || this.video.seeking || document.hidden) return;
+                            gl.bindVertexArray(this.vao);
+                            this.pass(this.colorOn ? P.color : P.copy, video, vw, vh, null, W, H);
+                        }, this.motionDelay);
+                    } else this.pass(P.copy, video, vw, vh, out, W, H);
+                    this.pass(P.copy, video, vw, vh, previous, vw, vh);
+                    return interpolate ? 'motion midpoint' : 'original timing';
+                }
                 case 'cas':
                     this.pass(P.cas, video, vw, vh, out, W, H);
                     return 'cas';
@@ -747,7 +885,13 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             this.pass(P.a4k, up.tex, W, H, out, W, H);
         }
 
+        resetMotion() {
+            if (this.motionTimer) clearTimeout(this.motionTimer);
+            this.motionTime = this.motionDelay = this.motionTimer = 0;
+        }
+
         renderOnce() {
+            this.resetMotion();
             if (!this.active) return;
             this.draw();
         }
@@ -763,6 +907,7 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
         }
 
         stop() {
+            this.resetMotion();
             if (this.lost) this.resumeOnRestore = false;
             this.running = false;
             if (this.handle) {
@@ -776,10 +921,17 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             this.handle = this.rvfc ? this.video.requestVideoFrameCallback(this.boundRender) : requestAnimationFrame(this.boundRender);
         }
 
-        onFrame() {
+        onFrame(now, meta) {
             this.handle = 0;
             if (!this.running || !this.active) return;
             if (this.video.paused || document.hidden) { this.running = false; return; }
+            if (this.preset === 'motion') {
+                if (this.motionTimer) clearTimeout(this.motionTimer);
+                const t = meta?.mediaTime;
+                const delta = (t - this.motionTime) * 1000 / this.video.playbackRate;
+                this.motionDelay = this.motionTime && !this.video.seeking && delta >= 30 && delta <= 85 ? delta / 2 : 0;
+                this.motionTime = Number.isFinite(t) ? t : 0;
+            }
             const t0 = performance.now();
             const q = this.beginQuery();
             this.draw();
@@ -829,7 +981,7 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             g.frames++;
             g.cpu += cpuMs;
             const elapsed = performance.now() - g.start;
-            if (elapsed < 3000) return;
+            if (elapsed < (this.mobile ? 1500 : 3000)) return;
             if (g.warm) { this.resetGuard(false); return; }
             const q = this.video.getVideoPlaybackQuality ? this.video.getVideoPlaybackQuality() : null;
             const dropped = q ? q.droppedVideoFrames - g.dropped0 : 0;
@@ -844,8 +996,9 @@ void main() { outColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
             this.guard.strikes = strikes;
             // Two overloaded windows in a row (6 s) before stepping down: no reaction to one spike.
             // Prefer a smaller target before removing a processing pass.
-            if (strikes >= 2 && this.canvas.height > 1080 && !this.loadCap) {
-                this.loadCap = 1080;
+            const reducedHeight = this.mobile ? 720 : 1080;
+            if (strikes >= 2 && this.preset !== 'detail' && this.canvas.height > reducedHeight && !this.loadCap) {
+                this.loadCap = reducedHeight;
                 this.resize();
                 this.resetGuard(true);
                 return;

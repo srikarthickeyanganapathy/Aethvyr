@@ -25,7 +25,7 @@ async function run() {
     }
     expect(!browser.extension.inIncognitoContext, 'Expected a regular window');
     if (options.get('stage') === 'seed') {
-        expect(runtime.getManifest().short_name === 'Velostream', 'Expected Velostream baseline');
+        expect(['Velostream', 'Aethvyr'].includes(runtime.getManifest().short_name), 'Unexpected baseline add-on');
         await storage.local.set(fixture);
         await downloadStore.save({ id: 'fixture', base: 'Fixture', bytes: 0, completedCount: 0 });
         await downloadStore.commit('fixture', 'seg:0', { data: new Uint8Array([7, 13]).buffer });
@@ -41,7 +41,8 @@ async function run() {
     const chunk = await downloadStore.read('fixture', 'seg:0');
     expect(job.completedCount === 1 && String(new Uint8Array(chunk.data)) === '7,13', 'Download checkpoint lost');
     if (options.get('stage') === 'verify') {
-        if (Number(runtime.getManifest().version.split('.')[1]) >= 9) {
+        const [major, minor] = runtime.getManifest().version.split('.').map(Number);
+        if (major > 2 || (major === 2 && minor >= 9)) {
             const frame = document.createElement('iframe');
             frame.src = runtime.getURL('popup/library.html#recent');
             document.body.append(frame);

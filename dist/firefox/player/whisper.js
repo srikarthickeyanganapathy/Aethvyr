@@ -4,6 +4,7 @@
         <div class="study-controls">
         <button data-study="previous">Previous line</button><button data-study="next">Next line</button>
         <button data-study="sentence">Play sentence</button><button data-study="bookmark">Bookmark sentence</button>
+        <label><input type="checkbox" data-field="pause-lines"> Pause after every line</label>
         <label>At sentence end <select data-field="boundary"><option>Pause</option><option>Repeat</option></select></label>
         <label><input type="checkbox" data-field="hide"> Hide primary subtitles</label>
         <label><input type="checkbox" data-field="hide-secondary"> Hide secondary subtitles</label>
@@ -15,6 +16,7 @@
         <button data-study="export">Export flashcards (.tsv)</button>
         <label>Subtitle / audio language <input data-field="from" value="en" maxlength="32"></label>
         <label>Translation language <input data-field="to" value="es" maxlength="32"></label>
+        <button data-study="live">Translate as I watch</button>
         <button data-study="translate">Translate subtitle track locally</button>
         <button data-study="speech">Transcribe playback locally</button><button data-study="stop">Stop processing</button>
         <p>Uses installed browser language packs. Availability, storage size and speed vary by language and device. Review generated text for errors.</p>
@@ -26,7 +28,8 @@
         const api = globalThis.VelostreamShared.api;
         const privateWords = new Map();
         let sentence, recognition, stream, job, selectedCue, pendingTerm;
-        let speechTimer, translationTimer;
+        let speechTimer, translationTimer, live, boundary;
+        const autoPause = field('pause-lines');
         const cues = () => p.subs.activeCues() || [];
         const current = () => {
             const t = p.subs.cueTime(p.video.currentTime);
@@ -37,11 +40,75 @@
             clearTimeout(translationTimer);
             job?.abort();
             job = null;
+            if (live) {
+                live.translator.destroy();
+                if (p.subs.secondaryCues === live.rows) {
+                    Object.assign(p.subs, live.previous);
+                    p.subs.render(p.video.currentTime);
+                }
+                live = null;
+            }
             if (recognition) { recognition.onend = recognition.onresult = recognition.onerror = null; try { recognition.abort(); } catch (_) { /* already stopped */ } recognition = null; }
             stream?.getTracks().forEach(track=>track.stop());
             stream = null;
         }
+        // Keep only a small moving window. A seek never starts a second translation worker.
+        async function translateWindow() {
+            const state = live;
+            if (!state) return;
+            if (state.track !== cues() || state.rows !== p.subs.secondaryCues || p.settings.resourceProfile === 'eco') {
+                stop();
+                return status('Live translation stopped because the track or playback mode changed.');
+            }
+            if (state.busy) return;
+            state.busy = true;
+            try {
+                for (let i = 0; i < 4; i++) {
+                    const at = p.subs.cueTime(p.video.currentTime);
+                    const index = current();
+                    const windowCues = state.track.slice(index, index + 5)
+                        .filter(c => c.end > at && c.text.length <= 2000);
+                    const next = windowCues.find(c => !state.cache.has(c.text));
+                    if (next) {
+                        const text = await state.translator.translate(next.text, {signal:state.signal});
+                        if (state !== live || state.rows !== p.subs.secondaryCues || state.track !== cues()) return;
+                        if (state.cache.size >= 128) state.cache.delete(state.cache.keys().next().value);
+                        state.cache.set(next.text, text);
+                    }
+                    state.rows.length = 0;
+                    for (const c of windowCues) {
+                        if (state.cache.has(c.text)) state.rows.push({
+                            start:p.cueMediaTime(c.start), end:p.cueMediaTime(c.end), text:state.cache.get(c.text)
+                        });
+                    }
+                    p.subs.render(p.video.currentTime);
+                    if (!next) break;
+                }
+            } catch (error) {
+                if (state === live) { stop(); status(error.message || 'Live translation stopped.'); }
+            } finally { state.busy = false; }
+        }
+
+        function armPause() {
+            const track = cues();
+            const time = p.subs.cueTime(p.video.currentTime);
+            const cue = track.find(c => c.end > time);
+            boundary = cue ? {track, cue} : null;
+        }
+        p.listen(autoPause,'change',armPause);
+        p.listen(p.video,'play',armPause);
+        p.listen(p.video,'seeked',()=>{ armPause(); translateWindow(); });
         p.listen(p.video,'timeupdate',()=>{
+            translateWindow();
+            if (p.video.paused || p.video.seeking) return;
+            if (!sentence && autoPause.checked) {
+                if (boundary?.track !== cues()) armPause();
+                if (boundary && p.video.currentTime >= p.cueMediaTime(boundary.cue.end)) {
+                    boundary = null;
+                    p.video.pause();
+                    return;
+                }
+            }
             if (!sentence || p.video.paused) return;
             if (sentence.track !== cues()) { sentence = null; return; }
             if (p.video.currentTime < p.cueMediaTime(sentence.cue.end)) return;
@@ -76,7 +143,12 @@
             const cue = track[idx];
             const term = field('term').value.trim();
             const lang = field('from').value.trim();
-            if (action === 'stop') { stop(); sentence = null; return status('Stopped.'); }
+            if (action === 'stop') {
+                stop();
+                sentence = boundary = null;
+                autoPause.checked = false;
+                return status('Stopped.');
+            }
             if (action === 'dictionary-confirm') {
                 if (pendingTerm && pendingTerm === term) window.open('https://en.wiktionary.org/wiki/'+encodeURIComponent(term),'_blank','noopener,noreferrer');
                 pendingTerm = null;
@@ -113,7 +185,7 @@
                 await download(new Blob([rows.map(r=>r.map(safeCell).join('\t')).join('\n')],{type:'text/tab-separated-values'}),'aethvyr-flashcards.tsv');
                 return status('Exported '+rows.length+' flashcards.');
             }
-            if (['speech','translate'].includes(action) && (p.settings.resourceProfile === 'eco' ||
+            if (['speech','translate','live'].includes(action) && (p.settings.resourceProfile === 'eco' ||
                 (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2))) return status('Local language processing is paused on this device or in Eco mode.');
             if (action === 'speech') {
                 stop();
@@ -155,10 +227,10 @@
                 return status('Transcribing playback on this device.');
             }
             if (!cue) return status('Choose a subtitle track or load a subtitle file first.');
-            if (action === 'translate') {
+            if (action === 'translate' || action === 'live') {
                 stop();
-                if (track.length > 1500 || track.some(c=>c.text.length > 2000) ||
-                    track.reduce((size,c)=>size+c.text.length,0) > 120000) return status('Subtitle track exceeds the local translation limit.');
+                if (action !== 'live' && (track.length > 1500 || track.some(c=>c.text.length > 2000) ||
+                    track.reduce((size,c)=>size+c.text.length,0) > 120000)) return status('Subtitle track exceeds the local translation limit.');
                 const T = window.Translator;
                 if (!T?.availability) return status('Local translation is unavailable in this player.');
                 const options = {sourceLanguage:lang,targetLanguage:field('to').value.trim()};
@@ -166,6 +238,17 @@
                 if (await T.availability(options) !== 'available') return status('No installed translation pack for this language pair.');
                 work.signal.throwIfAborted();
                 const translator = await T.create({...options,signal:work.signal});
+                if (work.signal.aborted || track !== cues()) { translator.destroy(); return; }
+                if (action === 'live') {
+                    const {secondaryCues, secondaryIndex, secondaryName} = p.subs;
+                    live = {track, translator, rows:[], signal:work.signal, cache:new Map(),
+                        previous:{secondaryCues, secondaryIndex, secondaryName}};
+                    p.subs.secondaryCues = live.rows;
+                    p.subs.secondaryIndex = -1;
+                    p.subs.secondaryName = options.targetLanguage;
+                    status('Live translation to ' + options.targetLanguage + ' is on. Stop processing to restore the previous track.');
+                    return translateWindow();
+                }
                 translationTimer = setTimeout(() => {
                     work.abort();
                     status('Translation reached its two-minute processing limit.');
@@ -194,7 +277,10 @@
             }
             if (action === 'bookmark') { p.seekTo(p.cueMediaTime(cue.start),false); p.addBookmark(cue.text); return status('Bookmarked this sentence.'); }
             sentence = null;
-            const index = action==='previous'?Math.max(0,idx-1):action==='next'?Math.min(track.length-1,idx+1):idx;
+            const t = p.subs.cueTime(p.video.currentTime);
+            let index = idx;
+            if (action === 'previous' && t < cue.end) index = Math.max(0, idx-1);
+            if (action === 'next') index = t < track[0].start ? 0 : Math.min(track.length-1, idx+1);
             p.seekTo(p.cueMediaTime(track[index].start)+0.001,false);
             if (action==='sentence') { sentence={cue,track}; await p.video.play(); }
         }
