@@ -38,9 +38,9 @@
   <main id="main">
     <section class="hero shell" aria-labelledby="hero-title">
       <div class="intro">
-        <a class="version" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v2.10.6"><strong>v2.10.6</strong> Release notes <svg class="mark forward" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+        <a class="version" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v3.0.0"><strong>v3.0.0</strong> Release notes <svg class="mark forward" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
         <h1 id="hero-title">One player for<br><span>web and local video.</span></h1>
-        <p>Play supported streams right on the page. Bring dialogue forward, compare picture settings and follow two subtitle tracks at once.</p>
+        <p>Play supported streams right on the page. Upscale video with your GPU, follow two subtitle tracks and save your favourite settings as a profile.</p>
         <div class="hero-actions">
           <a class="button" href="#download"><svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg>Get Aethvyr</a>
           <a class="button secondary" href="demo.html"><svg class="icon" aria-hidden="true"><use href="#ico-play"></use></svg>Try the player</a>
@@ -72,7 +72,7 @@
         <li><h3>Find a stream</h3><p>Allow access to the site, refresh the page and start a video. Select <strong>Play in Aethvyr</strong> on the video or choose a stream in the toolbar popup.</p></li>
         <li><h3>Stay on the page</h3><p>The player opens over the video. Press <kbd>F</kbd> for full screen or open Studio to tune playback. Close the overlay to return to the website player.</p></li>
       </ol>
-      <p class="local-tip"><strong>Watching a file?</strong> Open a local MP4 or WebM from the extension. Add an SRT, VTT or ASS file in Subtitles &amp; Audio. Your original video stays on your device.</p>
+      <p class="local-tip"><strong>Watching a file?</strong> Open a local MP4 or WebM from the extension. Add an SRT, VTT or ASS file in Captions &amp; audio. Your original video stays on your device.</p>
     </section>
     <section class="shell chapter" id="studio">
       <h2>Explore Aethvyr Studio</h2>
@@ -91,7 +91,7 @@
         </article>
         <article class="panel" id="panel-display">
           <a href="assets/studio-display.jpg" class="zoom" aria-label="Enlarge Display screenshot"><img loading="lazy" src="assets/studio-display.jpg" width="1280" height="760" alt="Aethvyr Studio with the Display panel open over Hero"></a>
-          <div><h3>Compare a change before keeping it</h3><p>In <strong>Display → Picture</strong>, adjust brightness, contrast or sharpness. Open <strong>Graphics</strong> and choose Auto to try enhancement on a supported device.</p><p>Use the split preview to check a face or a distant edge. Lower the effect or switch it off if playback becomes less smooth.</p></div>
+          <div><h3>Compare a change before keeping it</h3><p>Open <strong>Display → Graphics</strong> and try Detail 2× or Lanczos on a supported device. Choose <strong>Split view</strong> to compare fine edges with the original.</p><p>In <strong>Display → My profiles</strong>, give your setup a name and save it. Include audio and captions to restore them with your picture settings.</p></div>
         </article>
         <article class="panel" id="panel-quality">
           <a href="assets/studio-quality.jpg" class="zoom" aria-label="Enlarge Quality screenshot"><img loading="lazy" src="assets/studio-quality.jpg" width="1280" height="760" alt="Aethvyr Studio with the Quality panel open over Hero"></a>
@@ -99,7 +99,7 @@
         </article>
         <article class="panel" id="panel-tools">
           <a href="assets/studio-tools.jpg" class="zoom" aria-label="Enlarge Tools screenshot"><img loading="lazy" src="assets/studio-tools.jpg" width="1280" height="760" alt="Aethvyr Studio with the Tools panel open over Hero"></a>
-          <div><h3>Replay a scene or capture a frame</h3><p>Press <kbd>[</kbd> at the beginning of the scene and <kbd>]</kbd> at the end. The player repeats that range until you choose <strong>Clear loop</strong> in Tools.</p><p>Pause and use the comma and period keys to move frame by frame. Press <kbd>S</kbd> for a snapshot or <kbd>Shift</kbd> + <kbd>S</kbd> to include subtitles and effects.</p></div>
+          <div><h3>Replay a scene or capture a frame</h3><p>Press <kbd>[</kbd> at the beginning of the scene and <kbd>]</kbd> at the end. Choose <strong>Save A-B loop</strong> in Tools to replay that section later.</p><p>Pause and use the comma and period keys to move frame by frame. Press <kbd>S</kbd> for a snapshot or <kbd>Shift</kbd> + <kbd>S</kbd> to include subtitles and effects.</p></div>
         </article>
         <article class="panel" id="panel-prefs">
           <a href="assets/studio-prefs.jpg" class="zoom" aria-label="Enlarge Prefs screenshot"><img loading="lazy" src="assets/studio-prefs.jpg" width="1280" height="760" alt="Aethvyr Studio with the Prefs panel open over Hero"></a>
@@ -149,7 +149,7 @@
       <div class="shell chapter">
         <div class="chapter-heading">
           <div><p class="eyebrow">SUBTITLES</p><h2 id="captions-title">Follow two languages at once</h2></div>
-          <p>Open Subtitles &amp; Audio and choose a second track. Toggle the translation in this example, then try searching for a line below. In the player, press T and select a result to jump to that moment.</p>
+          <p>Open <strong>Captions &amp; audio → Secondary subtitles</strong> to add another track. Supported browsers can also translate lines locally as you watch. Press T to search the transcript and jump to a line.</p>
         </div>
         <figure class="caption-example">
           <div class="caption-frame">
@@ -270,21 +270,21 @@
 
     <section class="shell chapter download" id="download" aria-labelledby="download-title">
       <h2 id="download-title">Choose your browser</h2>
-      <p>Version 2.10.6 · Free and open source</p>
+      <p>Version 3.0.0 · Free and open source</p>
       <div class="platforms">
         <article>
           <h3>Chrome, Edge &amp; Brave</h3>
-          <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v2.10.6/aethvyr-chrome-2.10.6.zip">Download ZIP <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
+          <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v3.0.0/aethvyr-chrome-3.0.0.zip">Download ZIP <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
           <details><summary>Installation steps<svg class="mark chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary><ol><li>Extract the ZIP into a folder you can keep.</li><li>Open your browser’s Extensions page and turn on Developer mode.</li><li>Choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</li></ol></details>
         </article>
         <article>
           <h3>Firefox</h3>
-          <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v2.10.6/53131f870e6f4d9c948c-2.10.6.xpi">Download XPI <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
+          <a class="button" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/download/v3.0.0/53131f870e6f4d9c948c-3.0.0.xpi">Download XPI <svg class="icon" aria-hidden="true"><use href="#ico-down"></use></svg></a>
           <details><summary>Installation steps<svg class="mark chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary><ol><li>Download the XPI and open <code>about:addons</code>.</li><li>From the gear menu, choose <strong>Install Add-on From File</strong>.</li><li>Select the XPI and confirm.</li></ol><a href="https://extensionworkshop.com/documentation/publish/install-self-distributed/#install-add-on-from-file-on-android">Firefox for Android instructions <svg class="mark external" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a></details>
         </article>
       </div>
       <p class="first-run">If prompted, grant website access in the popup. Refresh the video tab, start the video, and select <strong>Play in Aethvyr</strong>.</p>
-      <a class="text-link" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v2.10.6">Release notes and all 2.10.6 downloads</a>
+      <a class="text-link" href="https://github.com/srikarthickeyanganapathy/Aethvyr/releases/tag/v3.0.0">Release notes and all 3.0.0 downloads</a>
     </section>
     <section class="shell chapter" id="faq">
       <h2>Common questions</h2>
