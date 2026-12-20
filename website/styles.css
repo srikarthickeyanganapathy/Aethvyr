@@ -2,7 +2,7 @@
 @font-face { font-family: Manrope; src: url("assets/manrope.woff2") format("woff2"); font-weight: 600 800; font-display: swap; }
 
 :root {
-  color-scheme:light;
+  color-scheme:only light;
   --bg:#eef1f7; --surface:#fff; --ink:#12162b; --muted:#4d5470; --line:#d5daea;
   --accent:#4b3fe0; --contrast:#fff; --night:#12162b; --tint:#e1e2ff;
   --head:"Bricolage Grotesque",Manrope,"Noto Sans Tamil",system-ui,sans-serif;
@@ -400,4 +400,17 @@ summary .chevron {flex:none}
   .zoom {overflow:hidden;border-radius:12px}
   .zoom img {transition:scale .4s ease}
   .zoom:is(:hover,:focus-visible) img {scale:1.025}
+}
+
+.hero-frame {position:relative}
+.hero-frame img {aspect-ratio:16/9;object-fit:cover}
+.reel {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.reel.ready {opacity:1}
+.reel-control {position:absolute;top:14px;right:14px;min-height:44px;padding:0 14px;border:1px solid #ffffff60;border-radius:32px;color:white;background:#121225de;font-size:.85rem;font-weight:700;cursor:pointer}
+.reel-control:hover {background:var(--accent)}
+@media(prefers-reduced-motion:no-preference){
+  .reel {transition:opacity .45s}
+  .hero h1 span {display:inline-block;animation:arrive .8s .18s both}
+  .hero-frame a .play {transition:translate .25s,background .25s}
+  .hero-frame a:hover .play {translate:6px 0}
 }

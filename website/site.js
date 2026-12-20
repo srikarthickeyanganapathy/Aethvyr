@@ -125,3 +125,44 @@ if ('IntersectionObserver' in window && matchMedia('(prefers-reduced-motion: no-
     }, { threshold: 0.08 });
     document.querySelectorAll('.steps li, .chapter-heading, .feature-plate, .demo-recording, .platforms article, #studio h2').forEach(item => entrances.observe(item));
 }
+
+// Keep the full recording idle until a visitor asks to watch it.
+const reel = document.querySelector('.reel');
+const reelControl = document.querySelector('.reel-control');
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+let previewEnabled = !motionPreference.matches && !navigator.connection?.saveData;
+let onScreen = false;
+function syncPreview() {
+    if (!previewEnabled || !onScreen || document.hidden || !demoVideo.paused) {
+        reel.pause();
+        return;
+    }
+    if (!reel.src) reel.src = reel.dataset.src;
+    reel.muted = true;
+    reel.play().catch(error => {
+        if (error.name !== 'AbortError') previewEnabled = false;
+    });
+}
+reel.addEventListener('playing', () => {
+    reel.classList.add('ready');
+    reelControl.textContent = 'Pause preview';
+});
+reel.addEventListener('pause', () => reelControl.textContent = 'Play preview');
+reel.addEventListener('error', () => { reelControl.hidden = true; });
+reelControl.addEventListener('click', () => {
+    previewEnabled = reel.paused;
+    if (previewEnabled) demoVideo.pause();
+    syncPreview();
+});
+motionPreference.addEventListener('change', () => {
+    previewEnabled = !motionPreference.matches && !navigator.connection?.saveData;
+    syncPreview();
+});
+document.addEventListener('visibilitychange', syncPreview);
+demoVideo.addEventListener('play', syncPreview);
+demoVideo.addEventListener('pause', syncPreview);
+new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    syncPreview();
+}).observe(reel);
+reelControl.hidden = false;

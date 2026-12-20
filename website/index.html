@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="only light">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Aethvyr is a browser video player with adaptive HLS buffering, picture controls, dual subtitles and a watch library.">
 
   <title>Aethvyr — Video player extension for Chrome, Edge, Brave and Firefox</title>
   <link rel="icon" href="assets/app.png">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Figtree:wght@400;500;700&amp;family=Noto+Sans+Tamil:wght@500;700&amp;display=swap">
-  <link rel="stylesheet" href="styles.css?tour=2">
-  <script src="site.js?tour=2" defer></script>
+  <link rel="stylesheet" href="styles.css?tour=motion3">
+  <script src="site.js?tour=motion3" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -50,10 +51,12 @@
       <figure class="hero-frame">
         <a href="#demo" aria-label="Watch the Aethvyr player demo">
           <img src="assets/controls-poster.jpg" width="1440" height="840" alt="Aethvyr playing Hero with the Studio colour controls open">
-          <span class="play" aria-hidden="true"><svg class="icon"><use href="#ico-play"></use></svg>Watch demo</span>
+          <video class="reel" muted loop playsinline preload="none" aria-hidden="true" data-src="assets/studio-preview.mp4"></video>
+          <span class="play" aria-hidden="true"><svg class="icon"><use href="#ico-play"></use></svg>Full demo</span>
         </a>
+        <button class="reel-control" hidden>Play preview</button>
       </figure>
-      <p class="media-credit">Player screenshot with a frame from <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+      <p class="media-credit">Player preview featuring <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
       </div>
     </section>
     <nav class="quick shell" aria-label="Explore Aethvyr">
