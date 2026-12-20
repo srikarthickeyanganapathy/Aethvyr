@@ -48,3 +48,31 @@ transcriptQuery.addEventListener('input', () => {
     }
     transcriptEmpty.hidden = transcriptLines.some(line => !line.hidden);
 });
+
+const chooser = document.querySelector('.chooser');
+const choices = [...chooser.querySelectorAll('button')];
+function showPanel(choice) {
+    for (const item of choices) {
+        const selected = item === choice;
+        item.setAttribute('aria-pressed', String(selected));
+        document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+    }
+}
+choices.forEach(item => item.addEventListener('click', () => showPanel(item)));
+showPanel(choices[0]);
+chooser.hidden = false;
+
+const viewer = document.querySelector('dialog');
+const preview = viewer.querySelector('img');
+for (const link of document.querySelectorAll('.zoom, .product-shot a')) {
+    link.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || !viewer.showModal) return;
+        event.preventDefault();
+        preview.src = link.href;
+        preview.alt = link.querySelector('img').alt;
+        viewer.showModal();
+    });
+}
+viewer.addEventListener('click', event => {
+    if (event.target === viewer) viewer.close();
+});
