@@ -8,8 +8,8 @@
   <title>Aethvyr — Video player extension for Chrome, Edge, Brave and Firefox</title>
   <link rel="icon" href="assets/app.png">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&amp;family=Figtree:wght@400;500;700&amp;family=Noto+Sans+Tamil:wght@500;700&amp;display=swap">
-  <link rel="stylesheet" href="styles.css?tour=1">
-  <script src="site.js?tour=1" defer></script>
+  <link rel="stylesheet" href="styles.css?tour=2">
+  <script src="site.js?tour=2" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -105,9 +105,18 @@
       </div>
       <p class="media-credit">Studio screenshots from the live demo with <a href="https://studio.blender.org/projects/hero/"><cite>Hero</cite> (2018)</a>, © Blender Foundation, directed by Daniel Martinez Lara. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
     </section>
-    <section class="dark-band" id="demo" aria-labelledby="demo-title">
+    <section class="light-band" id="demo" aria-labelledby="demo-title">
       <div class="shell chapter demo-grid">
-        <div><p class="eyebrow">PLAYER DEMO</p><h2 id="demo-title">Watch a local video in Aethvyr</h2><p>Follow the recording to see how the controls work. To try them yourself, open the live demo, start the sample film and select the sliders beside the captions button.</p><a class="text-link" href="demo.html">Play the sample film</a></div>
+        <div><p class="eyebrow">PLAYER DEMO</p><h2 id="demo-title">Watch a local video in Aethvyr</h2><p>Choose a moment in the recording. To try the same controls, play the sample film and select the sliders beside the captions button.</p>
+          <div class="chapters" role="group" aria-label="Jump to a moment in the video" hidden>
+            <button data-time="0"><span>0:00</span>Open a local file</button>
+            <button data-time="5"><span>0:05</span>Compare equalizer presets</button>
+            <button data-time="20"><span>0:20</span>Balance quiet and loud scenes</button>
+            <button data-time="25"><span>0:25</span>Compare picture settings</button>
+            <button data-time="35"><span>0:35</span>Fit the video to the screen</button>
+            <button data-time="45"><span>0:45</span>Personalize the player</button>
+          </div>
+          <a class="text-link" href="demo.html">Play the sample film</a></div>
         <figure class="demo-recording">
           <video controls playsinline preload="none" width="1920" height="1080" poster="assets/controls-poster.jpg" aria-label="Full Aethvyr desktop playback recording">
             <source src="assets/controls-demo.mp4" type="video/mp4">

@@ -76,3 +76,52 @@ for (const link of document.querySelectorAll('.zoom, .product-shot a')) {
 viewer.addEventListener('click', event => {
     if (event.target === viewer) viewer.close();
 });
+
+const chapters = document.querySelector('.chapters');
+const moments = [...chapters.querySelectorAll('button')];
+let currentMoment;
+function followRecording() {
+    const current = moments.filter(item => Number(item.dataset.time) <= demoVideo.currentTime).pop();
+    if (current === currentMoment) return;
+    currentMoment?.removeAttribute('aria-current');
+    current?.setAttribute('aria-current', 'true');
+    currentMoment = current;
+}
+chapters.addEventListener('click', event => {
+    const moment = event.target.closest('button');
+    if (!moment) return;
+    demoVideo.currentTime = Number(moment.dataset.time);
+    demoVideo.play().catch(() => demoVideo.focus());
+    demoVideo.scrollIntoView({ block: 'nearest' });
+});
+demoVideo.addEventListener('timeupdate', followRecording);
+// Static preview servers without byte ranges can only play sequentially.
+const seekNotice = document.createElement('p');
+seekNotice.setAttribute('role', 'status');
+seekNotice.hidden = true;
+seekNotice.textContent = 'This server only supports continuous playback. Follow the timestamps as you watch.';
+chapters.after(seekNotice);
+function checkSeeking() {
+    const available = demoVideo.seekable.length > 0 && demoVideo.seekable.end(0) > 0;
+    seekNotice.hidden = available;
+    for (const moment of moments) moment.disabled = !available;
+}
+demoVideo.addEventListener('loadeddata', checkSeeking);
+demoVideo.addEventListener('progress', () => {
+    if (demoVideo.readyState >= 2) checkSeeking();
+});
+chapters.hidden = false;
+
+// Content stays visible without JavaScript or when motion is disabled.
+if ('IntersectionObserver' in window && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    const entrances = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            entrances.unobserve(entry.target);
+            if (entry.boundingClientRect.top > 0 && !entry.target.matches(':focus-within')) {
+                entry.target.classList.add('enter');
+            }
+        }
+    }, { threshold: 0.08 });
+    document.querySelectorAll('.steps li, .chapter-heading, .feature-plate, .demo-recording, .platforms article, #studio h2').forEach(item => entrances.observe(item));
+}

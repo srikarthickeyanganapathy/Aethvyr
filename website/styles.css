@@ -2,18 +2,12 @@
 @font-face { font-family: Manrope; src: url("assets/manrope.woff2") format("woff2"); font-weight: 600 800; font-display: swap; }
 
 :root {
-  color-scheme:light dark;
+  color-scheme:light;
   --bg:#eef1f7; --surface:#fff; --ink:#12162b; --muted:#4d5470; --line:#d5daea;
   --accent:#4b3fe0; --contrast:#fff; --night:#12162b; --tint:#e1e2ff;
   --head:"Bricolage Grotesque",Manrope,"Noto Sans Tamil",system-ui,sans-serif;
   --body:Figtree,"DM Sans","Noto Sans Tamil",system-ui,sans-serif;
   --space:clamp(44px,7vw,88px);
-}
-@media(prefers-color-scheme:dark) {
-  :root {
-    --bg:#0e1120; --surface:#181c33; --ink:#eef1f7; --muted:#b6bdd7; --line:#333958;
-    --accent:#aaa3ff; --contrast:#0e1120; --night:#181c33; --tint:#2b2e55;
-  }
 }
 html {color:var(--ink);background:var(--bg);font-family:var(--body);scroll-padding-top:86px}
 :root {--secondary:var(--muted);--blue:var(--accent)}
@@ -125,13 +119,12 @@ h2 { font-size: clamp(2rem, 4vw, 3.5rem); line-height: 1.1; letter-spacing: -.05
 summary { cursor: pointer; color: var(--blue); min-height: 44px; padding-block: 12px; }
 .product-shot img { border-radius: 22px; width: 100%; height: auto; box-shadow: 0 19px 38px #1111231a; }
 
-.dark-band { background: #101118; color: #f6f6f8; }
 .demo-grid { display: grid; grid-template-columns: .72fr 1.28fr; align-items: center; gap: clamp(24px, 5vw, 62px); }
-.demo-grid .eyebrow { color: #9dbeff; }
-.demo-grid p:not(.eyebrow) { color: #c1c3ce; margin-top: 16px; }
+.demo-grid .eyebrow { color: var(--accent); }
+.demo-grid p:not(.eyebrow) { color: var(--muted); margin-top: 16px; }
 .demo-grid video { width: 100%; height: auto; border-radius: 18px; background: #06070b; }
 .demo-recording { min-width: 0; }
-.demo-recording figcaption { color: #c1c3ce; line-height: 1.5; }
+.demo-recording figcaption { color: var(--muted); line-height: 1.5; }
 
 .feature-atlas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 22px; }
 .feature-plate { padding: clamp(17px, 3vw, 26px); border: 1px solid var(--line); border-radius: 20px; background:var(--surface); }
@@ -212,7 +205,7 @@ kbd, .file-type { background: #fff; border: 1px solid #d5deeb; border-radius: 5p
 .benchmark-row meter { width: 100%; height: 19px; }
 .benchmark-row strong { text-align: right; }
 .benchmark + .text-link { display: inline-block; margin-top: 14px; }
-.demo-grid .text-link { color: #a8caff; display: inline-block; margin-top: 12px; }
+.demo-grid .text-link { color: var(--accent); display: inline-block; margin-top: 12px; }
 .online-demo { padding-block: clamp(40px, 8vw, 90px); }
 .online-demo h1 { font-size: clamp(2.6rem, 6vw, 5.1rem); }
 .demo-intro { max-width: 62ch; color: var(--secondary); margin: 16px 0 24px; line-height: 1.6; }
@@ -267,7 +260,6 @@ a:active,button:active,summary:active {opacity:.78}
 .quick a {border-radius:14px;min-height:54px}
 .quick a:hover {background:var(--surface)}
 .media-credit a,figcaption a {color:var(--accent);font-weight:650}
-.dark-band figcaption a,.dark-band .text-link:hover {color:#c6d7ff}
 .media-credit a:hover,figcaption a:hover,details a:hover {background:var(--tint);color:var(--ink);border-radius:4px}
 .text-link {display:inline-block;padding-block:10px}
 .nav-links a,footer a {font-weight:600}
@@ -376,4 +368,36 @@ summary .chevron {flex:none}
   .nav .brand {font-size:1.1rem}
   .hero-actions .button {flex:1 0 100%}
   .quick .icon {padding:5px;width:28px;height:28px}
+}
+
+.chapters {display:grid;gap:4px;margin-top:20px}
+.chapters button {display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;text-align:left;border:0;border-radius:12px;background:transparent;color:var(--ink);cursor:pointer;font-weight:600}
+.chapters button span {font-variant-numeric:tabular-nums;color:var(--accent)}
+.chapters button:disabled {cursor:default}
+.chapters button:enabled:hover {background:var(--bg)}
+.chapters button[aria-current=true] {background:var(--tint);color:var(--accent)}
+.demo-recording {scroll-margin-top:18px}
+@media(max-width:860px) {
+  .demo-grid {gap:16px}
+  .chapters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chapters button {flex-wrap:wrap;gap:4px 12px;align-content:start;font-size:.94rem}
+}
+
+@keyframes arrive {
+  from {opacity:0;translate:0 14px}
+  to {opacity:1;translate:0 0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .hero-frame {animation:arrive .65s cubic-bezier(.22,1,.36,1) both}
+  dialog[open],details[open] p,.panel:not([hidden]), #translation:not([hidden]) {animation:arrive .32s ease-out}
+  .chevron {transition:transform .22s ease,background-color .22s ease}
+  .enter {animation:arrive .55s cubic-bezier(.22,1,.36,1) both}
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .steps li:nth-child(2).enter {animation-delay:70ms}
+  .steps li:nth-child(3).enter {animation-delay:140ms}
+  .zoom {overflow:hidden;border-radius:12px}
+  .zoom img {transition:scale .4s ease}
+  .zoom:is(:hover,:focus-visible) img {scale:1.025}
 }
