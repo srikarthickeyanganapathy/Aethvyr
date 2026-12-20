@@ -11,12 +11,48 @@ split.addEventListener('input', () => {
     comparison.style.setProperty('--split', split.value + '%');
 });
 
+const tools = document.querySelector('.compare-tools');
+const effect = tools.querySelector('select');
+const enhanced = comparison.querySelector('.processed img');
+const effectName = comparison.querySelector('.processed span');
+const layouts = tools.querySelectorAll('button');
+for (const button of layouts) {
+    button.addEventListener('click', () => {
+        comparison.dataset.layout = button.dataset.layout;
+        for (const item of layouts) item.setAttribute('aria-pressed', String(item === button));
+        split.hidden = comparison.querySelector('.divider').hidden = button.dataset.layout !== 'split';
+    });
+}
+effect.addEventListener('change', async () => {
+    const choice = effect.selectedOptions[0];
+    const next = new Image();
+    next.src = 'assets/' + choice.value + '.png?v=3.0.0';
+    try {
+        await next.decode();
+        if (choice !== effect.selectedOptions[0]) return;
+        enhanced.src = next.src;
+        enhanced.alt = 'Hero at 17.7 seconds with ' + choice.textContent;
+        effectName.textContent = choice.textContent;
+    } catch {
+        if (choice !== effect.selectedOptions[0]) return;
+        effect.selectedIndex = [...effect.options].findIndex(item => item.textContent === effectName.textContent);
+        document.querySelector('#comparison-error').hidden = false;
+        return;
+    }
+    document.querySelector('#comparison-error').hidden = true;
+});
+effect.selectedIndex = 0;
+tools.hidden = false;
+
 const toggle = document.querySelector('.toggle');
 const translation = document.querySelector('#translation');
+const trackLabel = document.querySelector('.caption-example small');
 toggle.addEventListener('click', () => {
     const enabled = toggle.getAttribute('aria-pressed') === 'false';
     toggle.setAttribute('aria-pressed', String(enabled));
-    translation.hidden = !enabled;
+    translation.src = enabled ? 'assets/subtitle-showcase.jpg?v=3.0.0' : 'assets/subtitle-single.jpg?v=3.0.0';
+    trackLabel.textContent = enabled ? 'English + Indonesian' : 'English';
+    translation.alt = 'Hero with sample subtitles in ' + trackLabel.textContent;
 });
 
 const playhead = document.querySelector('#buffer-playhead');

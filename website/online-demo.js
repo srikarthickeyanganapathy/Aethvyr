@@ -340,8 +340,8 @@ async function openDemo() {
     player.later(500, refresh);
     port.deliver({ type: 'INIT', stream: { id: 'hero', type: adaptive ? 'dash' : 'progressive', title: 'Hero', url }, streams: [],
         subtitles: [
-            guideTrack('en', 'Player guide · English', ['Open Studio to adjust the picture.', 'Choose a second track in Captions.', 'Search the transcript to revisit a cue.']),
-            guideTrack('id', 'Panduan pemutar · Indonesia', ['Buka Studio untuk menyesuaikan gambar.', 'Pilih trek kedua di menu Teks.', 'Cari di transkrip untuk kembali ke bagian ini.'])
+            guideTrack('en', 'Player guide · English', ['Open Display in Settings to adjust the picture.', 'Choose a second track in Captions.', 'Search the transcript to revisit a cue.']),
+            guideTrack('id', 'Panduan pemutar · Indonesia', ['Buka Tampilan di Pengaturan untuk menyesuaikan gambar.', 'Pilih trek kedua di menu Teks.', 'Cari di transkrip untuk kembali ke bagian ini.'])
         ] });
     await player.ready;
     document.querySelector('#demo-intro').hidden = true;
